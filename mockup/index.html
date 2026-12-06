@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gamify · study to battle</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  body { min-height: 100vh; }
+  .top { display: flex; align-items: center; gap: 18px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: #121318; }
+  .top .brand { font: 700 18px var(--font); color: var(--gold); letter-spacing: .03em; }
+  .top nav { display: flex; gap: 14px; font-size: 13px; margin-left: auto; }
+  .top nav a { color: var(--dim); text-decoration: none; } .top nav a:hover { color: var(--text); }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 16px; }
+
+  /* battle view */
+  .world { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid #5a4a2c; box-shadow: 0 10px 40px #0008; }
+  canvas#battle { width: 100%; height: auto; }
+  .plate { background: linear-gradient(180deg, #1b1712f0, #12100df0); border: 1px solid #5a4a2c; border-radius: 10px;
+           box-shadow: 0 0 0 1px #00000080, inset 0 1px 0 #ffffff12, 0 8px 24px #0009; }
+  .hud { position: absolute; left: 14px; top: 14px; display: flex; gap: 12px; align-items: center; padding: 10px 14px 10px 10px; min-width: 310px; }
+  .portrait { width: 56px; height: 56px; border-radius: 8px; border: 2px solid #8a6d35; background: radial-gradient(circle at 50% 35%, #2b2f3d, #15161c); image-rendering: pixelated; flex: none; }
+  .hud .info { flex: 1; display: grid; gap: 5px; }
+  .hud .nm { display: flex; justify-content: space-between; align-items: baseline; font: 600 16px/1 var(--font); }
+  .hud .nm b { color: var(--gold); font: 700 15px var(--font); }
+  .hud .bar { height: 10px; }
+  .hud .lbl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; margin-bottom: -2px; }
+  .zone { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 8px 16px 10px; text-align: center; display: grid; gap: 6px; justify-items: center; }
+  .zone .zonename { font-size: 17px; }
+  .zone .wi { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .waves i.wall { border-color: var(--hp); box-shadow: 0 0 0 1px var(--hp); }
+  .purse { position: absolute; right: 14px; top: 14px; display: flex; gap: 14px; padding: 10px 16px; align-items: center; }
+  .purse div { display: grid; text-align: right; }
+  .purse b { font: 700 18px/1.1 var(--font); font-variant-numeric: tabular-nums; }
+  .purse span { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; }
+  .purse .g b { color: var(--gold); }
+  .world .toast { top: 92px; }
+  .farm { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 12px; color: #ffb4ae; background: #1a0f0fe0; border: 1px solid #e5534b55; border-radius: 99px; padding: 5px 12px; }
+  .farm:empty { display: none; }
+
+  /* resting banner, shown when the timer isn't running */
+  .rest { position: absolute; left: 66%; top: 55%; transform: translate(-50%, -50%); text-align: center; padding: 16px 24px; transition: opacity .3s; display: grid; gap: 10px; justify-items: center; }
+  .rest.hide { opacity: 0; pointer-events: none; }
+  .rest .t { font: 600 22px var(--font); }
+  .rest .m { color: var(--dim); font-size: 13px; }
+
+  /* dialogs over the battle */
+  .dialog { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.95); opacity: 0; pointer-events: none; transition: .25s; z-index: 6;
+            width: min(460px, 90%); padding: 18px 20px; text-align: center; display: grid; gap: 10px; }
+  .dialog.show { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+  .dialog h3 { margin: 0; font: 600 20px var(--font); color: var(--gold); }
+  .dialog p { margin: 0; color: var(--dim); font-size: 13.5px; line-height: 1.6; }
+  .dialog p b { color: var(--text); } .dialog .xp { color: var(--xp); } .dialog .g { color: var(--gold); }
+  .dialog .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+  /* panels below */
+  .grid { display: grid; grid-template-columns: 1.1fr 1fr 1.2fr; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .hud { min-width: 0; } .purse { display: none; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
+  .card header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .btn { font: 600 13px var(--ui); border-radius: 8px; padding: 9px 14px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: #6a6d80; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.go { background: var(--gold); color: #15120a; border-color: var(--gold); }
+  .btn.stop { color: #ffb4ae; }
+  .btn.link { background: none; border: 0; color: var(--dim); padding: 4px 0; text-decoration: underline; font-weight: 500; }
+  input, select { font: 14px var(--ui); color: var(--text); background: #0d0e12; border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  input:focus, select:focus { outline: 2px solid #e8c26a66; border-color: var(--gold); }
+
+  .clock { font: 700 52px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .clock.on { color: var(--gold); text-shadow: 0 0 24px #e8c26a44; }
+  .tstate { font-size: 12.5px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  .tstate i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .tstate.on i { background: var(--heal); box-shadow: 0 0 8px var(--heal); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  .controls input { flex: 1 1 180px; }
+  .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .totals div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+  .totals b { display: block; font: 700 18px var(--font); font-variant-numeric: tabular-nums; }
+  .totals span { font-size: 10.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; }
+  .note { font-size: 12px; color: var(--faint); margin: 0; }
+
+  .pts { font: 600 12px var(--ui); color: var(--faint); }
+  .pts.some { color: #15120a; background: var(--gold); border-radius: 99px; padding: 3px 9px; animation: glow 1.8s infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 0 4px #e8c26a33; } }
+  .statlist { display: grid; gap: 8px; }
+  .stat { display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 10px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+  .stat .ic { grid-row: span 2; width: 34px; height: 34px; border-radius: 8px; background: #0d0e12; display: grid; place-items: center; border: 1px solid var(--line-2); }
+  .stat .ic img { width: 22px; height: 22px; }
+  .stat .n { font-weight: 600; font-size: 13.5px; }
+  .stat .n em { font-style: normal; color: var(--gold); font-family: var(--font); margin-left: 6px; font-size: 15px; }
+  .stat .p { font-size: 11.5px; color: var(--dim); }
+  .stat button { grid-row: 1 / span 2; grid-column: 3; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--gold); background: #2a2214; color: var(--gold); font: 700 18px var(--ui); cursor: pointer; }
+  .stat button:disabled { border-color: var(--line-2); background: none; color: var(--faint); cursor: default; }
+  .derived { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  .logform { display: grid; grid-template-columns: 70px 70px 1fr; gap: 8px; align-items: end; }
+  .logform label { display: grid; gap: 4px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .logform .wide { grid-column: 1 / -1; }
+  .logform .actions { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
+  .msg { font-size: 12.5px; } .msg.err { color: #ffb4ae; } .msg.ok { color: var(--dim); } .msg .xp { color: var(--xp); } .msg .g { color: var(--gold); } .msg b { color: var(--text); }
+  .sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; max-height: 170px; overflow: auto; }
+  .sessions li { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .sessions li b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sessions .tag { font-size: 10.5px; color: var(--faint); border: 1px solid var(--line-2); border-radius: 99px; padding: 0 6px; margin-left: 6px; }
+  .feed { max-height: 180px; }
+  .board-card { display: grid; gap: 12px; }
+  .board-card code { background: #0d0e12; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .tabs { display: flex; gap: 4px; background: #0d0e12; border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+  .tabs button { font: 600 12px var(--ui); color: var(--dim); background: none; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .tabs button.on { background: var(--panel-2); color: var(--text); }
+  ol.board { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  ol.board li { display: grid; grid-template-columns: 28px minmax(120px, 220px) 1fr 64px; gap: 12px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  ol.board li.me { border-color: #e8c26a88; box-shadow: inset 3px 0 0 var(--gold); }
+  ol.board li.empty { display: block; color: var(--dim); }
+  ol.board .rk { font: 700 16px var(--font); color: var(--faint); text-align: center; }
+  ol.board li:nth-child(1) .rk { color: var(--gold); } ol.board li:nth-child(2) .rk { color: #c9d1d9; } ol.board li:nth-child(3) .rk { color: #d39a6a; }
+  ol.board .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ol.board .nm small { color: var(--faint); font-weight: 500; margin-left: 8px; }
+  ol.board .bar { height: 8px; }
+  ol.board .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #b8913c, var(--gold)); }
+  ol.board b { font: 700 16px var(--font); text-align: right; font-variant-numeric: tabular-nums; }
+  .who { font-size: 12.5px; color: var(--dim); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .who b { color: var(--text); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip { font: 600 12.5px var(--ui); color: var(--dim); background: none; border: 1px solid var(--line-2); border-radius: 99px; padding: 6px 12px; cursor: pointer; }
+  .chip.on { color: var(--gold); border-color: var(--gold); background: #2a2214; }
+  .groupbox { display: grid; gap: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .groupbox .row { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+  .groupbox label { display: grid; gap: 4px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; flex: 1; min-width: 200px; }
+  .groupbox .preview { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; border: 1px solid #e8c26a55; border-radius: 8px; padding: 10px; }
+  .groupbox .preview small { flex-basis: 100%; color: var(--faint); }
+  .groupfoot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--dim); } .groupfoot b { color: var(--text); } .groupfoot .sp { flex: 1; }
+  .check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  ol.board li:has(.x) { grid-template-columns: 28px minmax(120px, 220px) 1fr 64px auto; }
+  ol.board .x { font: 500 11.5px var(--ui); color: var(--faint); background: none; border: 0; cursor: pointer; text-decoration: underline; }
+  .authform { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: end; }
+  .authform label { display: grid; gap: 4px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .authform .actions { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  @media (max-width: 700px) { .authform { grid-template-columns: 1fr; } ol.board li { grid-template-columns: 24px 1fr 56px; } ol.board .bar { display: none; } }
+  footer { max-width: 1280px; margin: 0 auto; padding: 0 20px 30px; font-size: 11.5px; color: var(--faint); }
+  footer a { color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand">Gamify</span>
+  <span class="eyebrow">study to battle</span>
+  <nav><a href="code.html">Bonus problems</a><a href="#" id="resetLink">Start over</a></nav>
+</div>
+
+<main>
+  <div class="world">
+    <canvas id="battle" width="1280" height="520"></canvas>
+    <div class="plate hud">
+      <canvas class="portrait" id="portrait" width="64" height="64"></canvas>
+      <div class="info">
+        <div class="nm">Adventurer <b>Lv <span id="lvl">1</span></b></div>
+        <div><div class="lbl"><span>XP</span><span><span id="xp">0</span> / <span id="xpNext">600</span></span></div><div class="bar xp"><i id="xpBar"></i></div></div>
+        <div><div class="lbl"><span>HP</span><span><span id="hp">100</span> / <span id="hpMax">100</span></span></div><div class="bar hp"><i id="hpBar"></i></div></div>
+      </div>
+    </div>
+    <div class="plate zone"><div class="zonename"><small id="zoneLabel">Zone 1</small><span id="zoneTitle"></span></div><div class="waves" id="waves"></div><div class="wi" id="waveInfo"></div></div>
+    <div class="plate purse">
+      <div class="g"><b id="gold">0</b><em class="unb" id="unbanked">none unbanked</em></div>
+      <div><b id="power">10</b><span>Damage</span></div>
+    </div>
+    <div class="farm" id="farmInfo"></div>
+
+    <div class="plate rest" id="rest">
+      <span class="t">Resting at camp</span>
+      <span class="m">Your hero only fights while you study. Start the timer to head into battle.</span>
+      <button class="btn go" id="restStart">Start studying</button>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <div class="levelup" id="levelup"><div>LEVEL UP<small id="lvlMsg"></small></div></div>
+    <div class="down" id="down"><span class="t">Defeated</span><span class="m" id="downMsg"></span><span class="r">Back up in <span id="downT">6</span>s</span></div>
+
+    <div class="plate dialog" id="away">
+      <h3>Still studying?</h3>
+      <p id="awayMsg"></p>
+      <p>Honor system: count it only if you were really studying.</p>
+      <div class="row"><button class="btn go" id="awayYes">Yes, count all of it</button><button class="btn" id="awayNo">No, I stopped when I left</button></div>
+    </div>
+    <div class="plate dialog" id="summary">
+      <h3 id="summaryTitle">While you were away</h3>
+      <p id="summaryMsg"></p>
+      <div class="row"><button class="btn go" id="summaryOk">Nice</button></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <header><h2>Study session</h2><span class="tstate" id="tstate"><i></i><span id="tstateText">Not studying</span></span></header>
+      <div class="clock" id="clock">0:00:00</div>
+      <div class="controls">
+        <input id="label" placeholder="What are you studying? (optional)" maxlength="60">
+        <button class="btn go" id="startBtn">Start</button>
+        <button class="btn" id="pauseBtn" disabled>Pause</button>
+        <button class="btn stop" id="stopBtn" disabled>Finish</button>
+      </div>
+      <div class="totals">
+        <div><b id="today">0m</b><span>Today</span></div>
+        <div><b id="week">0m</b><span>This week</span></div>
+        <div><b id="total">0m</b><span>All time</span></div>
+      </div>
+      <p class="note">Every minute studied gives 10 XP. Finishing a session banks the gold you picked up. You can close the tab; the timer keeps counting.</p>
+    </section>
+
+    <section class="card">
+      <header><h2>Stats</h2><span class="pts" id="ptsBadge"><span id="points">0</span> points to spend</span></header>
+      <div class="statlist" id="stats"></div>
+      <div class="derived" id="derived"></div>
+      <div><button class="btn link" id="respecBtn">Reset points (<span id="respecCost">50</span> gold)</button> <span class="msg err" id="respecMsg"></span></div>
+    </section>
+
+    <section class="card">
+      <header><h2>Log a past session</h2></header>
+      <form class="logform" id="logForm">
+        <label>Hours<input id="logH" type="number" min="0" max="12" step="1" value="1" inputmode="numeric"></label>
+        <label>Minutes<input id="logM" type="number" min="0" max="59" step="5" value="0" inputmode="numeric"></label>
+        <label>Day<select id="logDate"></select></label>
+        <label class="wide">What did you study? (optional)<input id="logLabel" maxlength="60" placeholder="e.g. graph problems at the library"></label>
+        <div class="actions"><button class="btn go" type="submit">Log it</button><span class="msg" id="logMsg"></span></div>
+      </form>
+      <p class="note">For time you studied away from the app. Honor system, at most 12 hours a day.</p>
+      <h2>Recent sessions</h2>
+      <ul class="sessions" id="sessions"></ul>
+      <h2>Adventure log</h2>
+      <ul class="feed" id="feed"></ul>
+    </section>
+  </div>
+
+  <section class="card board-card" id="board"></section>
+</main>
+<footer>
+  Progress saves in this browser. Art: hero, monsters and boss by <a href="https://luizmelo.itch.io" target="_blank" rel="noopener">Luiz Melo</a> (CC0) ·
+  backgrounds by <a href="https://ansimuz.itch.io" target="_blank" rel="noopener">Luis Zuno (ansimuz)</a> (CC0) ·
+  icons by Lorc and Delapouite, <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC-BY 3.0) · <a href="CREDITS.md">All credits</a>
+</footer>
+
+<script src="config.js"></script>
+<script src="game.js"></script>
+<script src="leaderboard.js"></script>
+<script>
+  const el = id => document.getElementById(id);
+  const clockFmt = sec => { sec = Math.floor(sec); return `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`; };
+
+  // day picker: today and the six days before it
+  (() => {
+    const opts = [];
+    for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i);
+      opts.push(`<option value="${GAME.dayKey(d)}">${i === 0 ? 'Today' : i === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</option>`); }
+    el('logDate').innerHTML = opts.join('');
+  })();
+
+  function renderTimer() {
+    const S = GAME.S, s = S.session, on = GAME.studying();
+    el('clock').textContent = clockFmt(s ? s.sec : 0);
+    el('clock').classList.toggle('on', on);
+    el('tstate').classList.toggle('on', on);
+    el('tstateText').textContent = on ? (s.label ? `Studying · ${s.label}` : 'Studying') : s ? 'Paused' : 'Not studying';
+    el('startBtn').textContent = s && !on ? 'Resume' : 'Start';
+    el('startBtn').disabled = on || !!GAME.awaitingAway;
+    el('pauseBtn').disabled = !on;
+    el('stopBtn').disabled = !s;
+    el('label').disabled = on;
+    el('rest').classList.toggle('hide', on || !!GAME.awaitingAway);
+    el('restStart').textContent = s ? 'Resume studying' : 'Start studying';
+    el('today').textContent = GAME.fmtDur(S.days[GAME.dayKey()] || 0);
+    el('week').textContent = GAME.fmtDur(GAME.weekSec());
+    el('total').textContent = GAME.fmtDur(S.totalSec);
+    el('ptsBadge').classList.toggle('some', S.points > 0);
+  }
+  function renderSessions() {
+    const list = GAME.S.sessions.slice(0, 20);
+    el('sessions').innerHTML = list.length ? list.map(x => {
+      const d = new Date(x.end), when = GAME.dayKey(d) === GAME.dayKey() ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      return `<li><span>${when}${x.label ? ` · ${x.label.replace(/[<>&]/g, '')}` : ''}${x.logged ? '<span class="tag">logged</span>' : ''}</span><b>${GAME.fmtDur(x.sec)}</b></li>`;
+    }).join('') : '<li>No sessions yet.</li>';
+  }
+
+  const start = () => GAME.startStudy(el('label').value);
+  el('startBtn').onclick = start; el('restStart').onclick = start;
+  el('label').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+  el('pauseBtn').onclick = () => GAME.pauseStudy();
+  el('stopBtn').onclick = () => { GAME.stopStudy(); el('label').value = ''; };
+  el('awayYes').onclick = () => GAME.answerAway(true);
+  el('awayNo').onclick = () => GAME.answerAway(false);
+  el('summaryOk').onclick = () => el('summary').classList.remove('show');
+  el('respecBtn').onclick = () => {
+    if (!confirm(`Reset all stat points for ${GAME.respecCost()} gold?`)) return;
+    const r = GAME.respec(); el('respecMsg').textContent = r.error || '';
+  };
+  el('logForm').onsubmit = e => {
+    e.preventDefault();
+    const minutes = (+el('logH').value || 0) * 60 + (+el('logM').value || 0);
+    const r = GAME.logPast({ minutes, date: el('logDate').value, label: el('logLabel').value });
+    el('logMsg').className = 'msg ' + (r.error ? 'err' : 'ok');
+    el('logMsg').innerHTML = r.error || r.summary;
+    if (!r.error) el('logLabel').value = '';
+  };
+  el('resetLink').onclick = e => { e.preventDefault(); GAME.resetProgress(); };
+
+  document.addEventListener('game:change', () => { renderTimer(); renderSessions(); });
+  setInterval(renderTimer, 250);
+  renderTimer(); renderSessions();
+</script>
+</body>
+</html>

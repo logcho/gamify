@@ -1,0 +1,78 @@
+/* Components shared by every layout: bars, quest cards, skills, log, toast, level-up and defeat overlays. */
+:root {
+  --bg: #0f1014; --panel: #17181f; --panel-2: #1e2029; --line: #2c2e3a; --line-2: #3a3d4c;
+  --text: #ece7dc; --dim: #a39e93; --faint: #6f6b64;
+  --gold: #e8c26a; --xp: #7fd0ff; --hp: #e5534b; --heal: #5ec27a; --easy: #5ec27a; --med: #e8b44a; --hard: #e5534b;
+  --font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--ui); }
+h2 { font: 600 15px/1.2 var(--font); letter-spacing: .02em; margin: 0; }
+.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--faint); }
+canvas#battle { display: block; image-rendering: pixelated; }
+
+/* bars */
+.bar { height: 12px; border-radius: 99px; background: #0b0c10; border: 1px solid var(--line-2); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; border-radius: inherit; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.bar.xp > i { background: linear-gradient(90deg, #4aa8e0, var(--xp)); box-shadow: 0 0 12px #7fd0ff66; }
+.bar.hp > i { background: linear-gradient(90deg, #3f9a55, var(--heal)); }
+.bar.hp > i.low { background: linear-gradient(90deg, #a8322c, var(--hp)); }
+.unb { font-style: normal; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.unb.some { color: #e8c26aaa; }
+
+/* zone + waves */
+.zonename { font: 600 18px/1 var(--font); text-shadow: 0 2px 6px #000c; }
+.zonename small { display: block; font: 500 11px var(--ui); letter-spacing: .12em; text-transform: uppercase; color: #e9e1cfcc; margin-bottom: 4px; }
+.waves { display: flex; gap: 4px; }
+.waves i { width: 14px; height: 6px; border-radius: 2px; background: #0008; border: 1px solid #fff3; }
+.waves i.done { background: var(--gold); border-color: var(--gold); }
+.waves i.cur { background: #fff; }
+.waves i.boss { width: 20px; }
+
+/* toast, level-up, defeat */
+.toast { position: absolute; left: 50%; top: 18px; transform: translate(-50%, -20px); opacity: 0; transition: .35s; z-index: 5;
+         background: #0f1014e6; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 14px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+.levelup { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0; z-index: 4; }
+.levelup.show { animation: lvl 1.8s ease-out; }
+.levelup div { font: 700 44px/1 var(--font); color: var(--gold); text-shadow: 0 0 24px #e8c26aaa, 0 3px 0 #6b4f12; letter-spacing: .04em; text-align: center; }
+.levelup div small { display: block; font: 500 14px var(--ui); color: var(--text); letter-spacing: .12em; text-transform: uppercase; margin-top: 8px; text-shadow: 0 2px 4px #000; }
+@keyframes lvl { 0% { opacity: 0; transform: scale(.7); } 15% { opacity: 1; transform: scale(1.06); } 25% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+.down { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(.92); opacity: 0; pointer-events: none; transition: .3s; z-index: 4;
+        text-align: center; background: #120d0ee8; border: 1px solid #e5534b66; border-radius: 12px; padding: 14px 22px; min-width: 300px; box-shadow: 0 10px 40px #000a; }
+.down.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.down .t { display: block; font: 700 26px/1.1 var(--font); color: var(--hp); letter-spacing: .03em; }
+.down .m { display: block; color: var(--dim); font-size: 13px; margin: 4px 0 10px; }
+.down .r { display: block; font-size: 13px; }
+.down .r b { color: var(--xp); }
+
+/* quests */
+.quests { display: flex; flex-direction: column; gap: 8px; }
+.quest { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center;
+         background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; transition: .3s; }
+.quest.done { opacity: .45; }
+.quest .t { font-weight: 600; font-size: 13.5px; }
+.quest .m { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--dim); flex-wrap: wrap; }
+.diff { font-weight: 600; font-size: 11px; }
+.diff.Easy { color: var(--easy); } .diff.Medium { color: var(--med); } .diff.Hard { color: var(--hard); }
+.quest button { grid-row: span 2; font: 600 12px var(--ui); color: #15120a; background: var(--gold); border: 0; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.quest button:hover { filter: brightness(1.08); }
+.quest button:disabled { background: var(--line-2); color: var(--dim); cursor: default; }
+.reward { color: var(--xp); font-variant-numeric: tabular-nums; }
+
+/* log */
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--dim); overflow: auto; }
+.feed li b { color: var(--text); font-weight: 600; }
+.feed li .xp { color: var(--xp); } .feed li .g { color: var(--gold); }
+
+/* skills */
+.skillgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.skill { display: grid; grid-template-columns: 34px 1fr; gap: 2px 10px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; position: relative; }
+.skill.bump { animation: bump .8s; }
+@keyframes bump { 30% { border-color: var(--gold); box-shadow: 0 0 0 3px #e8c26a33; } }
+.skill .ic { grid-row: span 2; width: 34px; height: 34px; border-radius: 8px; background: #0d0e12; display: grid; place-items: center; border: 1px solid var(--line-2); }
+.skill .ic img { width: 22px; height: 22px; }
+.skill .n { font-weight: 600; font-size: 13px; }
+.skill .n em { font-style: normal; color: var(--gold); font-family: var(--font); margin-left: 4px; }
+.skill .p { font-size: 11px; color: var(--dim); }

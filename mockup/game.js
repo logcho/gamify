@@ -1,0 +1,571 @@
+// Shared game logic. A page provides <canvas id="battle"> (sized before this script runs) and any of the optional
+// elements this file looks up by id; anything missing is skipped. Options: window.GAME_OPTS = { canvasLabels, textScale }.
+//
+// The core loop: the hero only fights while the study timer runs. XP comes from time studied (honor system),
+// each level gives stat points to spend, and the battle decides how far through the zones the hero gets.
+const OPTS = Object.assign({ canvasLabels: true, textScale: 1 }, window.GAME_OPTS);
+
+// ---------- data ----------
+const STATS = [
+  { id: 'str', name: 'Strength', icon: 'crossed-swords', effect: '+3 damage' },
+  { id: 'vit', name: 'Vitality', icon: 'dragon-head',    effect: '+20 max HP' },
+  { id: 'agi', name: 'Agility',  icon: 'hourglass',      effect: '+5% attack speed' },
+  { id: 'luk', name: 'Luck',     icon: 'gems',           effect: '+2% crit, +5% gold' },
+];
+// topic labels for the coding page
+const TOPICS = { arrays: ['Arrays', 'stack'], hash: ['Hash Maps', 'gems'], linked: ['Linked Lists', 'linked-rings'], trees: ['Trees', 'tree-branch'],
+  graphs: ['Graphs', 'spider-web'], dp: ['Dynamic Prog.', 'brain'], recur: ['Recursion', 'magic-swirl'], sliding: ['Two Pointers', 'hourglass'] };
+const SOLVE_XP = { Easy: 100, Medium: 250, Hard: 600 };   // bonus XP for a solved coding problem
+// Scenes are stacks of CC0 parallax layers by ansimuz (assets/bg/*). `ref` is the height the layers were drawn
+// for; each layer is [file, y in those units, drift speed in px/s]. `ground` paints a floor where a pack has none.
+const ZONES = [
+  { title: 'Hollowroot Forest', monsters: ['mushroom', 'goblin'], ref: 160,
+    layers: [['forest/parallax-forest-back-trees', 0], ['forest/parallax-forest-lights', 0, 3], ['forest/parallax-forest-middle-trees', 0], ['forest/parallax-forest-front-trees', 0]] },
+  { title: 'Mistcliff Coast', monsters: ['goblin', 'flying_eye'], ref: 304, ground: ['#7fa33a', '#1b2b25', '#101a17'],
+    layers: [['cliffs/sky', 0], ['cliffs/clouds', -28, 4], ['cliffs/sea', 208], ['cliffs/far-grounds', 194]] },
+  { title: 'Lantern Town', monsters: ['skeleton', 'flying_eye'], ref: 288, ground: ['#4a3b45', '#231c26', '#140f17'],
+    layers: [['town/background', 0], ['town/middleground', 0]] },
+  { title: 'Ashen Graveyard', monsters: ['skeleton', 'goblin', 'mushroom'], ref: 224,
+    layers: [['cemetery/bg-moon', 0], ['cemetery/bg-mountains', 0, 1.5], ['cemetery/bg-graveyard', 0]] },
+];
+const MON_NAMES = { mushroom: 'Mushroom', goblin: 'Goblin', flying_eye: 'Flying Eye', skeleton: 'Skeleton', boss: 'Evil Wizard' };
+
+// ---------- state and rules ----------
+// Gold from monsters is "unbanked" until a boss dies or the study session ends; dying loses only unbanked gold.
+// `stage` counts waves from the start of the game: zone 1 is stages 1-10, zone 2 is 11-20, and so on (every 10th is a boss).
+// `farm` is a stage the hero can't get past yet: after a defeat it repeats the stage before it until it gets stronger.
+const S = {
+  level: 1, xp: 0, points: 0, stats: { str: 0, vit: 0, agi: 0, luk: 0 },
+  gold: 0, unbanked: 0, hp: 100, stage: 1, best: 1, kill: 0, farm: 0,
+  totalSec: 0, days: {}, sessions: [], session: null, simUntil: 0, solved: 0,
+};
+const RULES = {
+  xpPerMin: 10, pointsPerLevel: 3, killsPerWave: 3, healPerKill: 0.05, healPerWave: 1, pushback: 3, downTime: 6, reviveHp: 1,
+  restHealPerSec: 0.05,
+  monHpGrowth: 0.1, monDmgGrowth: 0.07,   // per wave, linear so stat points keep up
+  bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 50,
+};
+const xpNeed = l => Math.round(600 * Math.pow(1.35, l - 1));   // about 1 hour to level 2, about 40 hours to level 10
+const st = id => S.stats[id];
+const power = () => 8 + S.level * 2 + st('str') * 3;
+const atkSpeed = () => 1 + st('agi') * 0.05;
+const crit = () => Math.min(0.6, 0.05 + st('luk') * 0.02);
+const goldMult = () => 1 + st('luk') * 0.05;
+const maxHp = () => 100 + (S.level - 1) * 15 + st('vit') * 20;
+const waveOf = st => (st - 1) % 10 + 1, zoneOf = st => Math.floor((st - 1) / 10);
+const waveNow = () => waveOf(S.stage), zoneNow = () => zoneOf(S.stage), scene = () => ZONES[zoneNow() % ZONES.length];
+const isBossStage = () => waveNow() === 10;
+const tierNow = () => S.stage;
+const monMaxHp = boss => Math.round((boss ? 120 : 60) * (1 + RULES.monHpGrowth * (tierNow() - 1)));
+const monDamage = boss => Math.round((boss ? 10 : 7) * (1 + RULES.monDmgGrowth * (tierNow() - 1)));
+const monGold = boss => Math.round((boss ? 150 + zoneNow() * 60 : 6 + tierNow() * 2) * goldMult());
+const studying = () => !!(S.session && S.session.running);
+const dayKey = (d = new Date()) => d.toLocaleDateString('en-CA');   // local YYYY-MM-DD
+function weekSec() {   // Monday to today
+  const d = new Date(), back = (d.getDay() + 6) % 7; let sum = 0;
+  for (let i = 0; i <= back; i++) { const x = new Date(d); x.setDate(d.getDate() - i); sum += S.days[dayKey(x)] || 0; }
+  return sum;
+}
+
+// --- progression shared by the live battle and the away-time simulation ---
+function onKill(boss) {
+  const gold = monGold(boss); let banked = 0, zoneCleared = false;
+  if (boss) {   // the boss is a checkpoint: everything picked up since the last one is banked
+    banked = S.unbanked + gold; S.gold += banked; S.unbanked = 0;
+    zoneCleared = S.stage >= S.best; S.kill = 0; S.hp = maxHp();
+    if (!(S.farm && S.stage + 1 >= S.farm)) { S.stage++; S.best = Math.max(S.best, S.stage); }
+  } else {
+    S.unbanked += gold; S.kill++; S.hp = Math.min(maxHp(), S.hp + Math.round(maxHp() * RULES.healPerKill));
+    if (S.kill >= RULES.killsPerWave) {
+      S.kill = 0; S.hp = Math.min(maxHp(), S.hp + Math.round(maxHp() * RULES.healPerWave));
+      if (!(S.farm && S.stage + 1 >= S.farm)) { S.stage++; S.best = Math.max(S.best, S.stage); }
+    }
+  }
+  return { gold, banked, zoneCleared };
+}
+function applyDeath() {
+  const lost = S.unbanked, from = S.stage;
+  S.unbanked = 0; S.farm = from; S.stage = Math.max(1, from - RULES.pushback); S.kill = 0;
+  return { lost, from };
+}
+function applyRetreat() { S.farm = S.stage; S.stage = Math.max(1, S.stage - 1); S.kill = 0; }
+function clearFarm() { if (!S.farm) return; S.farm = 0; log('Stronger now. <b>Pushing on</b> past the wall.'); }
+
+// study time -> XP -> levels -> stat points
+function creditStudy(sec, { date, live = false } = {}) {
+  S.totalSec += sec; const d = date || dayKey(); S.days[d] = (S.days[d] || 0) + sec;
+  if (S.session && !date) S.session.sec += sec;
+  return addXp(sec * RULES.xpPerMin / 60, live);
+}
+function addXp(x, live) {
+  const oldMax = maxHp(); let levels = 0;
+  S.xp += x; xpSinceFloat += x;
+  while (S.xp >= xpNeed(S.level)) { S.xp -= xpNeed(S.level); S.level++; S.points += RULES.pointsPerLevel; levels++; }
+  if (levels) {
+    S.hp = Math.min(maxHp(), S.hp + maxHp() - oldMax); clearFarm();
+    log(`<b>Reached level ${S.level}!</b> <span class="xp">+${levels * RULES.pointsPerLevel} stat points</span> to spend.`);
+    if (live) celebrate();
+    renderStats();
+    document.dispatchEvent(new CustomEvent('game:level', { detail: { level: S.level, points: S.points } }));
+  }
+  return levels;
+}
+
+// Resolves fights for time the page wasn't on screen. Uses average damage instead of animating every swing.
+function simulate(sec) {
+  const r = { kills: 0, gold: 0, deaths: 0, lost: 0, zones: 0, retreats: 0 };
+  let t = sec, guard = 0;
+  while (t > 0 && guard++ < 500000) {
+    const boss = isBossStage(), mhp = monMaxHp(boss), mdps = monDamage(boss) / (boss ? 2.4 : 3.2);
+    const dps = power() * (1 + crit()) * atkSpeed() / 1.25, ttk = mhp / dps + 0.8;
+    const tDie = 1.2 + S.hp / mdps;
+    if (tDie < ttk && (!boss || tDie < RULES.bossTime)) {
+      if (tDie > t) break;
+      t -= tDie + RULES.downTime; const d = applyDeath(); r.deaths++; r.lost += d.lost; S.hp = Math.round(maxHp() * RULES.reviveHp); continue;
+    }
+    if (boss && ttk > RULES.bossTime) { if (RULES.bossTime > t) break; t -= RULES.bossTime; applyRetreat(); r.retreats++; continue; }
+    if (ttk > t) break;
+    t -= ttk; S.hp = Math.max(1, S.hp - Math.round(mdps * Math.max(0, ttk - 1.2)));
+    const k = onKill(boss); r.kills++; r.gold += k.gold; if (k.zoneCleared) r.zones++;
+  }
+  return r;
+}
+const fmtDur = sec => { const m = Math.round(sec / 60), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m`; };
+function describeAway(sec, levels, r, banked) {
+  return [`Studied <b>${fmtDur(sec)}</b>`, `<span class="xp">+${fmt(Math.round(sec * RULES.xpPerMin / 60))} XP</span>`,
+    levels ? `<b>reached level ${S.level}</b>` : '', `defeated ${fmt(r.kills)} monster${r.kills === 1 ? '' : 's'}`,
+    r.gold ? `<span class="g">+${fmt(r.gold)} gold</span>` : '', r.zones ? `cleared ${r.zones} zone${r.zones > 1 ? 's' : ''}` : '',
+    r.deaths ? `fell ${r.deaths} time${r.deaths > 1 ? 's' : ''}${r.lost ? ` (lost ${fmt(r.lost)} unbanked gold)` : ''}` : '',
+    banked ? `banked <span class="g">${fmt(banked)} gold</span>` : ''].filter(Boolean).join(' · ');
+}
+
+// ---------- sprites ----------
+const SHEETS = {
+  hero: { dir: 'hero', fw: 162, anims: { idle: 10, attack1: 7, attack3: 8, take_hit: 3, run: 8, death: 7 }, scale: 3.4, foot: 112, flip: false },
+  mushroom: { dir: 'monsters/mushroom', fw: 150, anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, scale: 3.7, foot: 100, flip: true },
+  goblin:   { dir: 'monsters/goblin',   fw: 150, anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, scale: 3.7, foot: 100, flip: true },
+  skeleton: { dir: 'monsters/skeleton', fw: 150, anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, scale: 3.7, foot: 100, flip: true },
+  flying_eye:{ dir: 'monsters/flying_eye', fw: 150, anims: { idle: ['flight', 8], attack: 8, take_hit: 4, death: 4 }, scale: 3.5, foot: 112, flip: true, hover: true },
+  boss:     { dir: 'boss', fw: 150, anims: { idle: 8, attack: 8, take_hit: 4, death: 5 }, scale: 3.4, foot: 104, flip: true },
+};
+const BG = {};
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+async function loadAll() {
+  const jobs = [];
+  for (const s of Object.values(SHEETS)) {
+    s.img = {};
+    for (const [a, v] of Object.entries(s.anims)) {
+      const [file, n] = Array.isArray(v) ? v : [a, v];
+      s.anims[a] = n;
+      jobs.push(loadImg(`assets/${s.dir}/${file}.png`).then(i => s.img[a] = i));
+    }
+  }
+  for (const z of ZONES) for (const [file] of z.layers) jobs.push(loadImg(`assets/bg/${file}.png`).then(i => BG[file] = i));
+  await Promise.all(jobs);
+}
+
+const flashCv = document.createElement('canvas'); flashCv.width = 200; flashCv.height = 200;
+const flashCtx = flashCv.getContext('2d');
+class Actor {
+  constructor(kind, x) { this.kind = kind; this.s = SHEETS[kind]; this.x = x; this.play('idle'); this.flash = 0; this.alpha = 1; }
+  play(anim, { fps = 10, loop = true, onEnd, onFrame } = {}) {
+    this.anim = anim; this.t = 0; this.fps = fps; this.loop = loop; this.onEnd = onEnd; this.onFrame = onFrame; this.fired = false;
+  }
+  get frame() { const n = this.s.anims[this.anim]; const f = Math.floor(this.t * this.fps); return this.loop ? f % n : Math.min(f, n - 1); }
+  update(dt) {
+    this.t += dt; this.flash = Math.max(0, this.flash - dt * 4);
+    const n = this.s.anims[this.anim];
+    if (this.onFrame && !this.fired && this.frame >= this.onFrame[0]) { this.fired = true; this.onFrame[1](); }
+    if (!this.loop && this.t * this.fps >= n) { const cb = this.onEnd; this.onEnd = null; cb && cb(); }
+  }
+  draw(ctx, groundY, time) {
+    const s = this.s, img = s.img[this.anim], fh = img.height, sc = s.scale;
+    const w = s.fw * sc, h = fh * sc, bob = s.hover ? Math.sin(time * 3) * 6 : 0;
+    const top = groundY - s.foot * sc + bob;
+    ctx.save(); ctx.globalAlpha = this.alpha;
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(this.x, groundY + 2, 34 * sc / 2.4, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(this.x, 0); if (s.flip) ctx.scale(-1, 1);
+    ctx.filter = 'drop-shadow(0 0 1.5px #000) drop-shadow(0 0 5px rgba(0,0,0,.55))';
+    ctx.drawImage(img, this.frame * s.fw, 0, s.fw, fh, -w / 2, top, w, h);
+    ctx.filter = 'none';
+    if (this.flash > 0) {
+      // tint only the sprite's own pixels, using an offscreen copy of the frame
+      flashCtx.clearRect(0, 0, s.fw, fh); flashCtx.globalCompositeOperation = 'source-over';
+      flashCtx.drawImage(img, this.frame * s.fw, 0, s.fw, fh, 0, 0, s.fw, fh);
+      flashCtx.globalCompositeOperation = 'source-atop'; flashCtx.fillStyle = this.flashColor || '#fff'; flashCtx.fillRect(0, 0, s.fw, fh);
+      ctx.globalAlpha = this.alpha * this.flash * 0.8;
+      ctx.drawImage(flashCv, 0, 0, s.fw, fh, -w / 2, top, w, h);
+    }
+    ctx.restore();
+  }
+}
+
+// ---------- live battle ----------
+const cv = document.getElementById('battle'), ctx = cv.getContext('2d');
+let GROUND = 362, HERO_X = 270, MON_X = 690;   // set from the canvas size at start
+let hero, mon, floaters = [], particles = [], shake = 0, heroTimer = 0, monTimer = 0, bossTimer = 0, busy = false, time = 0, powerQueue = 0, down = 0;
+let xpSinceFloat = 0, awaitingAway = 0;
+
+function float(x, y, text, color, size, life = 1.1, vy = -60) { floaters.push({ x, y, vy, life, text, color, size: size * OPTS.textScale }); }
+
+function spawn() {
+  const z = scene(), isBoss = isBossStage();
+  const kind = isBoss ? 'boss' : z.monsters[(S.stage + S.kill) % z.monsters.length];
+  mon = new Actor(kind, MON_X); mon.hp = mon.maxHp = monMaxHp(isBoss); mon.alpha = 0; mon.boss = isBoss;
+  mon.name = MON_NAMES[kind];
+  bossTimer = isBoss ? RULES.bossTime : 0; monTimer = 1.2;
+  renderWaves();
+}
+function dismissMon() { if (mon && !mon.gone) { mon.dead = true; mon.fading = true; if (mon.anim !== 'death') mon.play('idle', { fps: 8 }); } }
+function hit(dmg, isCrit, big) {
+  if (!mon || mon.dead) return;
+  mon.hp = Math.max(0, mon.hp - dmg); mon.flash = 1;
+  float(mon.x + (Math.random() * 40 - 20), GROUND - 195, (isCrit ? 'CRIT ' : '') + fmt(dmg), big ? '#7fd0ff' : isCrit ? '#ffd76a' : '#fff', big ? 34 : isCrit ? 26 : 20, 1.1, -45);
+  if (big) { shake = 12; burst(mon.x, GROUND - 120, '#7fd0ff', 26); }
+  if (mon.hp <= 0) kill(); else if (mon.anim !== 'attack') mon.play('take_hit', { fps: 12, loop: false, onEnd: () => mon.play('idle', { fps: 8 }) });
+}
+function kill() {
+  mon.dead = true;
+  const m = mon, hpBefore = S.hp, k = onKill(m.boss);
+  if (m.boss) { float(m.x, GROUND - 312, `Banked ${fmt(k.banked)} gold`, '#e8c26a', 24, 1.8, -35); log(`<b>Defeated the ${m.name}!</b> Banked <span class="g">${fmt(k.banked)} gold</span> ${k.zoneCleared ? ' · zone cleared' : ''}`); }
+  else float(m.x, GROUND - 312, `+${k.gold} gold`, '#e8c26a', 22, 1.4, -40);
+  if (xpSinceFloat >= 1) { const x = Math.floor(xpSinceFloat); xpSinceFloat -= x; float(hero.x, GROUND - 336, `+${x} XP`, '#7fd0ff', 20, 1.4, -40); }
+  if (S.hp > hpBefore) float(hero.x, GROUND - 312, `+${S.hp - hpBefore} HP`, '#7ee08f', 18, 1.2, -40);
+  if (m.boss) enterZone();
+  renderHud(); renderWaves();
+  burst(m.x, GROUND - 60, '#e8c26a', 14);
+  m.play('death', { fps: 9, loop: false, onEnd: () => setTimeout(() => { m.gone = true; }, 450) });
+}
+function damageHero(d) {
+  if (down || !hero) return;
+  S.hp = Math.max(0, S.hp - d); hero.flash = .7; hero.flashColor = '#ff8a80';
+  float(hero.x + (Math.random() * 30 - 15), GROUND - 195, '-' + fmt(d), '#ff6b6b', 20, 1.1, -45);
+  if (S.hp <= 0) heroDies();
+  else if (!busy) hero.play('take_hit', { fps: 10, loop: false, onEnd: () => hero.play('idle', { fps: 10 }) });
+  renderHud();
+}
+function heroDies() {
+  const { lost, from } = applyDeath();
+  down = RULES.downTime; busy = true; bossTimer = 0;
+  hero.play('death', { fps: 9, loop: false });
+  dismissMon(); shake = 6;
+  log(`<b>Defeated</b> on ${stageName(from)}${lost ? ` · lost <span class="g">${fmt(lost)} unbanked gold</span>` : ''} · back to ${stageName(S.stage)}`);
+  showDown(lost, from);
+  renderHud(); renderWaves();
+}
+function revive(full) {
+  down = 0; S.hp = Math.round(maxHp() * (full ? 1 : RULES.reviveHp)); busy = false;
+  hero.play('idle', { fps: 10 }); hero.flash = 0;
+  burst(hero.x, GROUND - 100, full ? '#7fd0ff' : '#7ee08f', 26);
+  hideDown(); renderHud();
+  log(full ? '<b>Revived at full strength</b> by solving a problem' : 'Got back up, ready to fight.');
+}
+function bossFail() {
+  // running out of time is a retreat, not a death: no loot is lost
+  bossTimer = 0; applyRetreat(); dismissMon();
+  toast('The Evil Wizard is too strong for now. Keep studying to level up, or spend stat points.', 4200);
+  log('Retreated from the <b>Evil Wizard</b>. Needs more power.');
+  renderWaves();
+}
+function enterZone() {
+  const z = scene();
+  set('zoneTitle', z.title); set('zoneLabel', `Zone ${zoneNow() + 1}`); set('zoneNum', zoneNow() + 1);
+  toast(`Entered <b>${z.title}</b>`);
+}
+function celebrate() {
+  set('lvlMsg', `Level ${S.level} · +${RULES.pointsPerLevel} stat points`);
+  const el = $('levelup'); if (el) { el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+  if (hero) burst(hero.x, GROUND - 100, '#e8c26a', 40);
+}
+function heroAttack(strike = false) {
+  busy = true;
+  hero.play(strike ? 'attack3' : 'attack1', { fps: strike ? 14 : 13, loop: false,
+    onFrame: [strike ? 4 : 3, () => {
+      if (strike) hit(Math.round(power() * 12), true, true);
+      else { const c = Math.random() < crit(); hit(Math.round(power() * (c ? 2 : 1) * (0.9 + Math.random() * 0.2)), c, false); }
+    }],
+    onEnd: () => { hero.play('idle', { fps: 10 }); busy = false; } });
+}
+function monAttack() {
+  if (!mon || mon.dead || mon.alpha < 1) return;
+  const boss = mon.boss;
+  mon.play('attack', { fps: 12, loop: false, onFrame: [5, () => { if (!mon.dead) damageHero(monDamage(boss)); }],
+    onEnd: () => !mon.dead && mon.play('idle', { fps: 8 }) });
+}
+function burst(x, y, color, n) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 220; particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, life: .6 + Math.random() * .5, color }); } }
+
+// ---------- study timer ----------
+function syncLive() {   // credit the time since the last frame
+  if (!studying()) return;
+  const now = Date.now(), gap = (now - S.simUntil) / 1000;
+  if (gap > 0) creditStudy(gap, { live: true });
+  S.simUntil = now;
+}
+function startStudy(label = '') {
+  if (awaitingAway) return;
+  if (!S.session) { S.session = { startedAt: Date.now(), sec: 0, label: label.trim(), running: true }; log(`Started studying${S.session.label ? ` <b>${escHtml(S.session.label)}</b>` : ''}. To battle!`); }
+  else { S.session.running = true; if (label.trim()) S.session.label = label.trim(); log('Back to studying.'); }
+  S.simUntil = Date.now(); save(); emit();
+}
+function pauseStudy() { if (!studying()) return; syncLive(); S.session.running = false; log('Paused. The hero rests.'); save(); emit(); }
+function stopStudy(endAt = Date.now()) {
+  if (!S.session) return;
+  if (studying() && endAt > S.simUntil) syncLive();
+  const s = S.session, banked = S.unbanked;
+  S.gold += banked; S.unbanked = 0;
+  if (s.sec >= 60) S.sessions.unshift({ start: s.startedAt, end: endAt, sec: Math.round(s.sec), label: s.label });
+  S.sessions.length = Math.min(S.sessions.length, 100);
+  log(`Finished a <b>${fmtDur(s.sec)}</b> session${banked ? ` · banked <span class="g">${fmt(banked)} gold</span>` : ''}.`);
+  S.session = null; dismissMon(); renderHud(); save(); emit();
+}
+function resetBattle() {   // after state changed outside the live battle
+  if (mon) { mon.dead = true; mon.gone = true; }
+  if (down) { down = 0; busy = false; hideDown(); if (hero) hero.play('idle', { fps: 10 }); }
+  renderHud(); renderWaves(); enterZone();
+}
+function catchUp(gap) {
+  if (gap > RULES.awayAskSec && $('away')) {
+    awaitingAway = gap;
+    set('awayMsg', `The timer kept running for ${fmtDur(gap)} while this page was closed or asleep.`);
+    $('away').classList.add('show'); emit(); return;
+  }
+  runAway(gap);
+}
+function runAway(gap) {
+  const levels = creditStudy(gap), r = simulate(gap);
+  S.simUntil = Date.now(); resetBattle();
+  const msg = describeAway(gap, levels, r);
+  log('While you were away: ' + msg); showSummary('While you were away', msg); save(); emit();
+}
+function answerAway(countIt) {
+  const gap = awaitingAway; if (!gap) return;
+  awaitingAway = 0; if ($('away')) $('away').classList.remove('show');
+  if (countIt) runAway(gap); else { S.session.running = false; stopStudy(S.simUntil); }
+}
+// Log time studied away from the app (honor system). Returns { error } or { summary }.
+function logPast({ minutes, date, label = '' }) {
+  const sec = Math.round(minutes * 60), today = dayKey();
+  if (!(sec >= 60)) return { error: 'Enter at least 1 minute.' };
+  if (date > today) return { error: "That date hasn't happened yet." };
+  if ((S.days[date] || 0) + sec > RULES.dayCapSec) return { error: `That would be more than ${RULES.dayCapSec / 3600} hours on ${date}. Check the numbers?` };
+  if (studying()) syncLive();
+  const levels = creditStudy(sec, { date }), r = simulate(sec), banked = S.unbanked;
+  S.gold += banked; S.unbanked = 0;
+  const end = date === today ? Date.now() : new Date(date + 'T20:00').getTime();
+  S.sessions.unshift({ start: end - sec * 1000, end, sec, label: label.trim(), logged: true });
+  S.sessions.sort((a, b) => b.end - a.end); S.sessions.length = Math.min(S.sessions.length, 100);
+  resetBattle();
+  const msg = describeAway(sec, levels, r, banked);
+  log(`Logged ${date === today ? 'a session' : `a session on ${date}`}${label.trim() ? ` (<b>${escHtml(label.trim())}</b>)` : ''}: ${msg}`);
+  save(); emit();
+  return { summary: msg };
+}
+function showSummary(title, html) {
+  if (!$('summary')) { toast(html, 6000); return; }
+  set('summaryTitle', title); $('summaryMsg').innerHTML = html; $('summary').classList.add('show');
+}
+
+// ---------- stats ----------
+function spendPoint(id) {
+  if (S.points <= 0 || !(id in S.stats)) return;
+  const oldMax = maxHp(); S.points--; S.stats[id]++;
+  S.hp = Math.min(maxHp(), S.hp + maxHp() - oldMax);
+  clearFarm(); renderStats(); renderHud(); save(); emit();
+}
+const respecCost = () => S.level * RULES.respecPerLevel;
+function respec() {
+  const spent = Object.values(S.stats).reduce((a, b) => a + b, 0);
+  if (!spent) return { error: 'No points spent yet.' };
+  if (S.gold < respecCost()) return { error: `Needs ${respecCost()} banked gold.` };
+  S.gold -= respecCost(); S.points += spent; for (const k in S.stats) S.stats[k] = 0;
+  S.hp = Math.min(S.hp, maxHp()); log(`Reset stat points for <span class="g">${respecCost()} gold</span>.`);
+  renderStats(); renderHud(); save(); emit(); return {};
+}
+
+// ---------- drawing ----------
+function drawBg() {
+  const z = scene(), sc = cv.height / z.ref;
+  ctx.fillStyle = '#0d0c12'; ctx.fillRect(0, 0, cv.width, cv.height);
+  for (const [file, y, speed = 0] of z.layers) {
+    const img = BG[file], w = img.width * sc, h = img.height * sc;
+    let x = -((time * speed * sc) % w);
+    for (; x < cv.width; x += w) ctx.drawImage(img, Math.floor(x), Math.round(y * sc), Math.ceil(w) + 1, Math.ceil(h));
+  }
+  if (z.ground) {   // a simple floor: a lit top edge fading into dark earth
+    const [edge, top, bottom] = z.ground, gy = GROUND - 10;
+    const fg = ctx.createLinearGradient(0, gy, 0, cv.height); fg.addColorStop(0, top); fg.addColorStop(1, bottom);
+    ctx.fillStyle = fg; ctx.fillRect(0, gy, cv.width, cv.height - gy);
+    ctx.fillStyle = edge; for (let x = 0; x < cv.width; x += 6) ctx.fillRect(x, gy - 3 - ((x * 7) % 5), 6, 6);
+  }
+  const g = ctx.createLinearGradient(0, 0, 0, cv.height); g.addColorStop(0, 'rgba(10,10,14,.6)'); g.addColorStop(.35, 'rgba(10,10,14,.18)'); g.addColorStop(1, 'rgba(10,10,14,.4)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (down) { ctx.fillStyle = 'rgba(40,0,0,.35)'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  else if (!studying()) { ctx.fillStyle = 'rgba(8,10,24,.42)'; ctx.fillRect(0, 0, cv.width, cv.height); }
+}
+function drawHpBar(x, y, w, frac, label, sub, color = '#e5534b') {
+  const bh = OPTS.canvasLabels ? 10 : 16;
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; roundRect(x - 2, y - 2, w + 4, bh + 4, 7); ctx.fill();
+  ctx.fillStyle = '#2a1413'; roundRect(x, y, w, bh, 5); ctx.fill();
+  ctx.fillStyle = color; roundRect(x, y, Math.max(0, w * frac), bh, 5); ctx.fill();
+  if (!OPTS.canvasLabels) return;
+  ctx.font = '600 15px Georgia, serif'; ctx.fillStyle = '#ece7dc'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+  ctx.fillText(label, x + w / 2, y - 8); ctx.shadowBlur = 0;
+  if (sub) { ctx.font = '500 11px system-ui'; ctx.fillStyle = '#ece7dcbb'; ctx.fillText(sub, x + w / 2, y + 26); }
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+const heroHpColor = () => S.hp / maxHp() < .3 ? '#e5534b' : '#5ec27a';
+
+let last = performance.now(), hudT = 0;
+function frame(now) {
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
+  ctx.imageSmoothingEnabled = false;
+  // study clock: credit live time, or resolve a long gap (tab hidden, laptop asleep) in one go
+  if (studying() && !awaitingAway) { const gap = (Date.now() - S.simUntil) / 1000; if (gap > 15) catchUp(gap); else syncLive(); }
+  const fighting = studying() && !awaitingAway;
+  // logic
+  if (down > 0) { down -= dt; set('downT', Math.max(1, Math.ceil(down))); if (down <= 0) revive(false); }
+  if (!fighting && !down) {
+    if (mon && !mon.gone && !mon.fading) dismissMon();
+    if (S.hp < maxHp()) { S.hp = Math.min(maxHp(), S.hp + Math.max(1, Math.round(maxHp() * RULES.restHealPerSec * dt))); }
+  }
+  if (mon && mon.fading) { mon.alpha = Math.max(0, mon.alpha - dt * 2); if (mon.alpha <= 0) mon.gone = true; }
+  else if (mon && !mon.dead && mon.alpha < 1) mon.alpha = Math.min(1, mon.alpha + dt * 3);
+  if (fighting && !down && (!mon || mon.gone)) spawn();
+  if (fighting && !down && mon && !mon.dead && mon.alpha >= 1) {
+    heroTimer -= dt * atkSpeed();
+    if (!busy && powerQueue > 0) { powerQueue--; heroAttack(true); }
+    else if (!busy && heroTimer <= 0) { heroTimer = 1.25; heroAttack(false); }
+    monTimer -= dt; if (monTimer <= 0) { monTimer = mon.boss ? 2.4 : 3.2; monAttack(); }
+    if (mon.boss) { bossTimer -= dt; if (bossTimer <= 0) bossFail(); }
+  }
+  hero.update(dt); mon && mon.update(dt);
+  floaters.forEach(f => { f.y += f.vy * dt; f.life -= dt; }); floaters = floaters.filter(f => f.life > 0);
+  particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; p.life -= dt; }); particles = particles.filter(p => p.life > 0);
+  shake = Math.max(0, shake - dt * 40);
+  hudT -= dt; if (hudT <= 0) { hudT = 0.25; renderHud(); }
+  // draw
+  ctx.save(); if (shake) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  drawBg(); hero.draw(ctx, GROUND, time); mon && !mon.gone && mon.draw(ctx, GROUND, time);
+  particles.forEach(p => { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 4, 4); }); ctx.globalAlpha = 1;
+  ctx.restore();
+  const barY = GROUND - 280;
+  if (mon && !mon.dead) drawHpBar(mon.x - 90, barY, 180, mon.hp / mon.maxHp, mon.name + (mon.boss ? ' · Boss' : ''), mon.boss ? `${Math.ceil(bossTimer)}s left · ${fmt(mon.hp)} HP` : `${fmt(mon.hp)} HP`);
+  drawHpBar(hero.x - 70, barY, 140, S.hp / maxHp(), 'You', `${S.hp} / ${maxHp()} HP`, heroHpColor());
+  floaters.forEach(f => { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.font = `800 ${f.size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#000a'; ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }); ctx.globalAlpha = 1;
+  drawPortrait();
+  requestAnimationFrame(frame);
+}
+
+// ---------- portrait ----------
+const portraitEl = document.getElementById('portrait'), pc = portraitEl && portraitEl.getContext('2d');
+if (pc) pc.imageSmoothingEnabled = false;
+function drawPortrait() {
+  if (!pc) return;
+  const img = SHEETS.hero.img.idle; pc.clearRect(0, 0, 64, 64);
+  pc.drawImage(img, (hero.anim === 'idle' ? hero.frame : 0) * 162 + 56, 52, 50, 50, 0, 2, 64, 64);
+}
+
+// ---------- UI hooks (all optional) ----------
+const $ = id => document.getElementById(id);
+const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+const stageName = st => `zone ${zoneOf(st) + 1} wave ${waveOf(st)}`;
+const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+const escHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const emit = () => document.dispatchEvent(new CustomEvent('game:change'));
+function renderHud() {
+  set('lvl', S.level); set('xp', Math.floor(S.xp)); set('xpNext', xpNeed(S.level));
+  if ($('xpBar')) $('xpBar').style.width = (100 * S.xp / xpNeed(S.level)) + '%';
+  if ($('hpBar')) { $('hpBar').style.width = (100 * S.hp / maxHp()) + '%'; $('hpBar').classList.toggle('low', S.hp / maxHp() < .3); }
+  set('hp', S.hp); set('hpMax', maxHp());
+  set('power', power()); set('gold', fmt(S.gold));
+  set('unbanked', S.unbanked ? `+${fmt(S.unbanked)} unbanked` : 'none unbanked');
+  if ($('unbanked')) $('unbanked').classList.toggle('some', S.unbanked > 0);
+}
+function renderWaves() {
+  const w = waveNow(), wall = S.farm && zoneOf(S.farm) === zoneNow() ? waveOf(S.farm) : 0;
+  if ($('waves')) $('waves').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i + 1 < w ? 'done' : i + 1 === w ? 'cur' : ''} ${i === 9 ? 'boss' : ''} ${i + 1 === wall ? 'wall' : ''}"></i>`).join('');
+  set('waveNum', w);
+  set('waveInfo', w === 10 ? 'Boss wave' : `Wave ${w} · ${S.kill}/${RULES.killsPerWave}`);
+  set('farmInfo', S.farm ? `Can't beat ${stageName(S.farm)} yet. Level up or spend stat points to push on.` : '');
+}
+function renderStats() {
+  if (!$('stats')) return;
+  set('points', S.points);
+  $('stats').innerHTML = STATS.map(s => `<div class="stat"><div class="ic"><img src="assets/icons/${s.icon}.svg" alt=""></div>
+    <div class="n">${s.name}<em>${S.stats[s.id]}</em></div><div class="p">${s.effect} per point</div>
+    <button data-stat="${s.id}" ${S.points ? '' : 'disabled'} aria-label="Add a point to ${s.name}">+</button></div>`).join('');
+  set('derived', `Damage ${power()} · ${maxHp()} HP · ${atkSpeed().toFixed(2)}× speed · ${Math.round(crit() * 100)}% crit · ${goldMult().toFixed(2)}× gold`);
+  set('respecCost', respecCost());
+}
+document.addEventListener('click', e => { const b = e.target.closest('#stats button[data-stat]'); if (b) spendPoint(b.dataset.stat); });
+function showDown(lost, from) {
+  set('downMsg', `${lost ? `Lost ${fmt(lost)} unbanked gold · ` : ''}back to ${stageName(S.stage)}`);
+  set('downT', RULES.downTime);
+  if ($('down')) $('down').classList.add('show');
+  else toast(`Defeated on ${stageName(from)}. Back to ${stageName(S.stage)}.`, 4000);
+  document.dispatchEvent(new CustomEvent('game:down', { detail: { lost, from, to: S.stage } }));
+}
+function hideDown() { if ($('down')) $('down').classList.remove('show'); document.dispatchEvent(new CustomEvent('game:up')); }
+function log(html) {
+  const f = $('feed'); if (!f) return;
+  const li = document.createElement('li'); li.innerHTML = html; f.prepend(li); while (f.children.length > 30) f.lastChild.remove();
+}
+let toastT; function toast(html, ms = 2600) { const t = $('toast'); if (!t) return; t.innerHTML = html; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+
+// A solved coding problem (code.html): bonus XP and a power strike.
+function solve(q) {
+  const gain = SOLVE_XP[q.diff] || 100; S.solved++;
+  log(`Solved <b>${escHtml(q.title)}</b> <span class="xp">+${gain} XP</span>`);
+  float(hero.x, GROUND - 336, `+${gain} XP`, '#7fd0ff', 28, 1.6, -40);
+  burst(hero.x, GROUND - 120, '#7fd0ff', 18);
+  const levels = addXp(gain, true);
+  if (down) revive(true);
+  powerQueue++;
+  renderHud(); save();
+  document.dispatchEvent(new CustomEvent('game:solve', { detail: { quest: q, gain, leveled: levels > 0, level: S.level } }));
+}
+
+// ---------- save ----------
+// Progress lives in this browser's localStorage and saves itself every few seconds and when the tab is hidden.
+const SAVE_KEY = 'gamify:save:v2';
+let loaded = false, resetting = false;
+function loadSave() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!d) return false;
+    for (const k of Object.keys(S)) if (k in d) S[k] = k === 'stats' ? Object.assign(S.stats, d.stats) : d[k];
+    S.stage = Math.max(1, S.stage | 0);
+    if (!studying()) S.hp = maxHp();   // rested while away
+    if (!(S.hp > 0)) S.hp = Math.round(maxHp() * RULES.reviveHp);   // closed the tab while down
+    S.hp = Math.min(S.hp, maxHp());
+    return true;
+  } catch { return false; }
+}
+function save() { if (resetting) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, savedAt: Date.now() })); } catch {} }
+function resetProgress() {
+  if (!confirm('Start over? This wipes your level, gold, stats and study history in this browser.')) return;
+  resetting = true;   // stop the autosave from writing the old state back while the page unloads
+  localStorage.removeItem(SAVE_KEY); localStorage.removeItem('gamify:solved');
+  location.reload();
+}
+loaded = loadSave();
+setInterval(save, 5000);
+addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+window.GAME = {
+  S, RULES, STATS, TOPICS, ZONES, SOLVE_XP, maxHp, power, xpNeed, weekSec, dayKey, fmtDur, studying,
+  startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress,
+  get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
+};
+
+// ---------- start ----------
+loadAll().then(() => {
+  GROUND = cv.height - 58; HERO_X = Math.round(cv.width * .28); MON_X = Math.round(cv.width * .72);
+  hero = new Actor('hero', HERO_X); hero.play('idle', { fps: 10 });
+  renderHud(); renderStats(); renderWaves(); enterZone();
+  log(loaded ? `Welcome back, <b>level ${S.level}</b>.` : 'A new adventure begins. Start the study timer and your hero goes to battle.');
+  document.dispatchEvent(new CustomEvent('game:ready'));
+  emit();
+  requestAnimationFrame(frame);
+});

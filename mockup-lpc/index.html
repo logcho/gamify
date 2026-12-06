@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gamify · LPC idle battle mock-up</title>
+<style>
+  :root {
+    --bg: #0f1014; --panel: #17181f; --panel-2: #1e2029; --line: #2c2e3a; --line-2: #3a3d4c;
+    --text: #ece7dc; --dim: #a39e93; --faint: #6f6b64;
+    --gold: #e8c26a; --xp: #7fd0ff; --hp: #e5534b; --easy: #5ec27a; --med: #e8b44a; --hard: #e5534b;
+    --font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--ui); }
+  body { min-height: 100vh; padding: 18px; }
+  .app { max-width: 1280px; margin: 0 auto; display: grid; gap: 14px;
+         grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "hud hud" "stage side" "gear side" "skills side"; align-items: start; }
+  @media (max-width: 1000px) { .app { grid-template-columns: 1fr; grid-template-areas: "hud" "stage" "gear" "side" "skills"; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  h2 { font: 600 15px/1.2 var(--font); letter-spacing: .02em; margin: 0; }
+  .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--faint); }
+
+  /* HUD */
+  .hud { grid-area: hud; display: flex; align-items: center; gap: 18px; padding: 12px 16px; flex-wrap: wrap; }
+  .portrait { width: 64px; height: 64px; border-radius: 10px; border: 1px solid var(--line-2);
+              background: radial-gradient(circle at 50% 35%, #2b2f3d, #15161c); image-rendering: pixelated; flex: none; }
+  .who { min-width: 170px; }
+  .who .name { font: 600 19px/1.1 var(--font); }
+  .who .cls { color: var(--dim); font-size: 12.5px; }
+  .xpblock { flex: 1 1 280px; min-width: 240px; }
+  .xprow { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .lvl { font: 700 22px/1 var(--font); color: var(--gold); }
+  .lvl small { font: 500 11px var(--ui); color: var(--dim); text-transform: uppercase; letter-spacing: .1em; margin-right: 6px; }
+  .xpnum { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .bar { height: 12px; border-radius: 99px; background: #0b0c10; border: 1px solid var(--line-2); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: inherit; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+  .bar.xp > i { background: linear-gradient(90deg, #4aa8e0, var(--xp)); box-shadow: 0 0 12px #7fd0ff66; }
+  .stats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; min-width: 86px; }
+  .stat b { display: block; font: 700 16px/1.2 var(--font); font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .stat.gold b { color: var(--gold); }
+  .sync { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dim);
+          border: 1px solid var(--line-2); border-radius: 99px; padding: 5px 11px; white-space: nowrap; }
+  .sync i { width: 8px; height: 8px; border-radius: 50%; background: var(--easy); box-shadow: 0 0 8px var(--easy); }
+
+  /* Stage */
+  .stage { grid-area: stage; position: relative; overflow: hidden; padding: 0; }
+  canvas#battle { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 12px 12px 0 0; }
+  .zonebar { position: absolute; left: 14px; top: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .zonename { font: 600 18px/1 var(--font); text-shadow: 0 2px 6px #000c; }
+  .zonename small { display: block; font: 500 11px var(--ui); letter-spacing: .12em; text-transform: uppercase; color: #e9e1cfcc; margin-bottom: 4px; }
+  .waves { display: flex; gap: 4px; }
+  .waves i { width: 14px; height: 6px; border-radius: 2px; background: #0008; border: 1px solid #fff3; }
+  .waves i.done { background: var(--gold); border-color: var(--gold); }
+  .waves i.cur { background: #fff; }
+  .waves i.boss { width: 20px; }
+  .toast { position: absolute; left: 50%; top: 18px; transform: translate(-50%, -20px); opacity: 0; transition: .35s;
+           background: #0f1014e6; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 14px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+  .levelup { position: absolute; inset: 0 0 44px; display: grid; place-items: center; pointer-events: none; opacity: 0; }
+  .levelup.show { animation: lvl 2.2s ease-out; }
+  .levelup div { font: 700 44px/1 var(--font); color: var(--gold); text-shadow: 0 0 24px #e8c26aaa, 0 3px 0 #6b4f12; letter-spacing: .04em; text-align: center; }
+  .levelup div small { display: block; font: 500 14px var(--ui); color: var(--text); letter-spacing: .12em; text-transform: uppercase; margin-top: 8px; text-shadow: 0 2px 4px #000; }
+  @keyframes lvl { 0% { opacity: 0; transform: scale(.7); } 12% { opacity: 1; transform: scale(1.06); } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+  .stagefoot { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12.5px; flex-wrap: wrap; }
+  .stagefoot b { color: var(--text); font-weight: 600; }
+
+  /* Gear */
+  .gear { grid-area: gear; padding: 14px; }
+  .tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  @media (max-width: 700px) { .tiers { grid-template-columns: repeat(2, 1fr); } }
+  .tier { position: relative; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 10px; cursor: pointer;
+          display: grid; grid-template-columns: 72px 1fr; gap: 0 10px; align-items: center; text-align: left; color: inherit; font: inherit; transition: border-color .2s, box-shadow .2s; }
+  .tier:hover { border-color: var(--line-2); }
+  .tier canvas { grid-row: span 3; width: 72px; height: 72px; image-rendering: pixelated; border-radius: 8px; background: radial-gradient(circle at 50% 60%, #2b2f3d, #121318); }
+  .tier .tn { font: 600 14px/1.2 var(--font); }
+  .tier .tl { font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: .08em; }
+  .tier .td { font-size: 11.5px; color: var(--dim); line-height: 1.3; }
+  .tier.locked canvas { filter: brightness(.7) saturate(.55); }
+  .tier.locked .tl { color: var(--faint); }
+  .tier.worn { border-color: var(--gold); box-shadow: 0 0 0 3px #e8c26a22; }
+  .tier.flash { animation: bump 1.2s; }
+  .tier .lock { position: absolute; left: 12px; top: 60px; width: 18px; height: 18px; padding: 3px; border-radius: 6px; background: #0f1014cc; pointer-events: none; }
+
+  /* Side: quests + feed */
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 14px; }
+  .side .panel { padding: 14px; }
+  .phead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; }
+  .phead img { width: 18px; height: 18px; opacity: .85; vertical-align: -3px; margin-right: 6px; }
+  .quests { display: flex; flex-direction: column; gap: 8px; }
+  .quest { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center;
+           background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; transition: .3s; }
+  .quest.done { opacity: .45; }
+  .quest .t { font-weight: 600; font-size: 13.5px; }
+  .quest .m { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--dim); }
+  .diff { font-weight: 600; font-size: 11px; }
+  .diff.Easy { color: var(--easy); } .diff.Medium { color: var(--med); } .diff.Hard { color: var(--hard); }
+  .quest button { grid-row: span 2; font: 600 12px var(--ui); color: #15120a; background: var(--gold); border: 0; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+  .quest button:hover { filter: brightness(1.08); }
+  .quest button:disabled { background: var(--line-2); color: var(--dim); cursor: default; }
+  .reward { color: var(--xp); font-variant-numeric: tabular-nums; }
+  .feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--dim); max-height: 230px; overflow: auto; }
+  .feed li b { color: var(--text); font-weight: 600; }
+  .feed li .xp { color: var(--xp); } .feed li .g { color: var(--gold); }
+
+  /* Skills */
+  .skills { grid-area: skills; padding: 14px; }
+  .skillgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+  .skill { display: grid; grid-template-columns: 34px 1fr; gap: 2px 10px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; position: relative; }
+  .skill.bump { animation: bump .8s; }
+  @keyframes bump { 30% { border-color: var(--gold); box-shadow: 0 0 0 3px #e8c26a33; } }
+  .skill .ic { grid-row: span 2; width: 34px; height: 34px; border-radius: 8px; background: #0d0e12; display: grid; place-items: center; border: 1px solid var(--line-2); }
+  .skill .ic img { width: 22px; height: 22px; }
+  .skill .n { font-weight: 600; font-size: 13px; }
+  .skill .n em { font-style: normal; color: var(--gold); font-family: var(--font); margin-left: 4px; }
+  .skill .p { font-size: 11px; color: var(--dim); }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font: 500 13px var(--ui); }
+  footer { max-width: 1280px; margin: 16px auto 0; color: var(--faint); font-size: 11.5px; }
+  footer a { color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="panel hud">
+    <canvas class="portrait" id="portrait" width="64" height="64"></canvas>
+    <div class="who"><div class="name">Adventurer</div><div class="cls"><span id="tierName">Novice</span> · Zone <span id="zoneNum">1</span></div></div>
+    <div class="xpblock">
+      <div class="xprow"><div class="lvl"><small>Level</small><span id="lvl">1</span></div><div class="xpnum"><span id="xp">0</span> / <span id="xpNext">100</span> XP</div></div>
+      <div class="bar xp"><i id="xpBar"></i></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="power">12</b><span>Power</span></div>
+      <div class="stat gold"><b id="gold">0</b><span>Gold</span></div>
+      <div class="stat"><b id="streak">4🔥</b><span>Day streak</span></div>
+    </div>
+    <div class="sync" title="Mock-up: these problems are sample data"><i></i>LeetCode · demo data</div>
+  </header>
+
+  <section class="panel stage">
+    <canvas id="battle" width="960" height="420"></canvas>
+    <div class="loading" id="loading">Building characters from LPC layers…</div>
+    <div class="zonebar"><div class="zonename"><small id="zoneLabel">Zone 1</small><span id="zoneTitle"></span></div><div class="waves" id="waves"></div></div>
+    <div class="toast" id="toast"></div>
+    <div class="levelup" id="levelup"><div>LEVEL UP<small id="lvlMsg"></small></div></div>
+    <div class="stagefoot">
+      <span>Your hero fights on its own and earns <b>gold</b>. <b>XP only comes from solving problems.</b></span>
+      <span>Next boss: <b id="bossName"></b> at wave 10</span>
+    </div>
+  </section>
+
+  <section class="panel gear">
+    <div class="phead" style="margin:0"><h2><img src="assets/icons/crossed-swords.svg" alt="">Gear</h2><span class="eyebrow">New armour unlocks as you level · click a set to try it on</span></div>
+    <div class="tiers" id="tiers"></div>
+  </section>
+
+  <aside class="side">
+    <div class="panel">
+      <div class="phead"><h2><img src="assets/icons/scroll-quill.svg" alt="">Quest board</h2><span class="eyebrow">Today</span></div>
+      <div class="quests" id="quests"></div>
+    </div>
+    <div class="panel">
+      <div class="phead"><h2><img src="assets/icons/locked-chest.svg" alt="">Adventure log</h2></div>
+      <ul class="feed" id="feed"></ul>
+    </div>
+  </aside>
+
+  <section class="panel skills">
+    <div class="phead" style="margin:0"><h2><img src="assets/icons/upgrade.svg" alt="">Skills</h2><span class="eyebrow">Level up a topic by solving its problems</span></div>
+    <div class="skillgrid" id="skills"></div>
+  </section>
+</div>
+<footer>
+  Mock-up. Characters, monsters and tiles from the <a href="https://github.com/liberatedpixelcup/Universal-LPC-Spritesheet-Character-Generator" target="_blank" rel="noopener">Universal LPC Spritesheet Character Generator</a>
+  and <a href="https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles" target="_blank" rel="noopener">LPC Base Assets</a>
+  (CC-BY-SA 3.0 / GPL 3.0; many layers also OGA-BY 3.0); full artist list in CREDITS.md ·
+  icons by Lorc and Delapouite, <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC-BY 3.0).
+</footer>
+
+<script>
+// ---------- game data (same rules as the first mock-up) ----------
+const SKILLS = [
+  { id: 'arrays',  name: 'Arrays',      icon: 'stack',        perk: '+2 power / level' },
+  { id: 'hash',    name: 'Hash Maps',   icon: 'gems',         perk: '+5% gold / level' },
+  { id: 'linked',  name: 'Linked Lists',icon: 'linked-rings', perk: '+1 power / level' },
+  { id: 'trees',   name: 'Trees',       icon: 'tree-branch',  perk: '+3% attack speed' },
+  { id: 'graphs',  name: 'Graphs',      icon: 'spider-web',   perk: '+3% attack speed' },
+  { id: 'dp',      name: 'Dynamic Prog.', icon: 'brain',      perk: '+4% crit chance' },
+  { id: 'recur',   name: 'Recursion',   icon: 'magic-swirl',  perk: '+2% crit chance' },
+  { id: 'sliding', name: 'Two Pointers',icon: 'hourglass',    perk: '+1 power / level' },
+];
+const POOL = [
+  ['Two Sum','Easy','hash'], ['Valid Anagram','Easy','hash'], ['Reverse Linked List','Easy','linked'], ['Merge Two Sorted Lists','Easy','linked'],
+  ['Maximum Depth of Binary Tree','Easy','trees'], ['Best Time to Buy and Sell Stock','Easy','arrays'], ['Valid Palindrome','Easy','sliding'],
+  ['Product of Array Except Self','Medium','arrays'], ['Longest Substring Without Repeating','Medium','sliding'], ['Number of Islands','Medium','graphs'],
+  ['Course Schedule','Medium','graphs'], ['Coin Change','Medium','dp'], ['House Robber','Medium','dp'], ['Validate BST','Medium','trees'],
+  ['Subsets','Medium','recur'], ['Permutations','Medium','recur'], ['3Sum','Medium','sliding'], ['LRU Cache','Medium','hash'],
+  ['Merge k Sorted Lists','Hard','linked'], ['Edit Distance','Hard','dp'], ['Word Ladder','Hard','graphs'], ['Trapping Rain Water','Hard','sliding'],
+  ['Serialize and Deserialize Binary Tree','Hard','trees'], ['N-Queens','Hard','recur'],
+];
+const XP_FOR = { Easy: 40, Medium: 100, Hard: 250 };
+
+// ---------- LPC palettes (from the generator's palette_definitions, Universal LPC set) ----------
+const PAL = {"body":{"light":["#271920","#99423C","#CC8665","#E4A47C","#F9D5BA","#FAECE7"],"green":["#140C09","#09320B","#19541D","#228236","#39AA4E","#53BF71"],"dark_green":["#011708","#02280E","#06410E","#255E1D","#508A48","#509E59"],"pale_green":["#271920","#314829","#456238","#5F874D","#86B278","#ADCCA6"],"olive":["#271920","#442725","#7F4C31","#AE6B3F","#D38B59","#E4A47C"],"fur_brown":["#000000","#1E120E","#251B19","#473730","#624135","#975B5A"],"fur_grey":["#0F0F11","#36363F","#55585F","#6A6E74","#909699","#B8BBBC"],"fur_black":["#040510","#0A0E1B","#0D1621","#14212C","#1B2C36","#154259"],"zombie_green":["#101925","#074337","#4A7A69","#839F6E","#D4D887","#F2F0C4"],"bronze":["#1A1213","#442725","#644133","#7F4C31","#AE6B3F","#D38B59"],"brown":["#120E10","#412B29","#5F4539","#76513A","#9C663E","#B8773F"],"lavender":["#16171B","#393B44","#787C8F","#A0A5BC","#C9D0EE","#FBECE6"]},"cloth":{"white":["#281820","#4D4A5D","#958080","#C4B59F","#E5E6C7","#FFFFFF"],"brown":["#1D131E","#411E05","#4B2B13","#62351C","#744B30","#996B4A"],"leather":["#2B1C1D","#311210","#4B2B13","#704325","#75502D","#9A6F37"],"walnut":["#1D0F0E","#3E2613","#62351C","#744B30","#996B4A","#A17C50"],"blue":["#180716","#281E41","#322D6A","#3C49AD","#466AC9","#61A0EF"],"navy":["#180716","#20102B","#281E41","#322D6A","#3C49AD","#466AC9"],"red":["#1D131E","#400B1F","#651117","#82171C","#AB1E1E","#CD2429"],"maroon":["#1D131E","#400B1F","#551C22","#682121","#832121","#AE424A"],"forest":["#09131D","#07391D","#0B1F25","#0B2B28","#134507","#1B5502"],"gray":["#0E0E18","#201E2B","#373340","#585561","#797580","#A2A0A4"],"charcoal":["#000000","#130D14","#1C2222","#2A3034","#4A5057","#6E7675"],"black":["#000000","#101414","#1C2222","#22282A","#2A3034","#4A5057"],"teal":["#180716","#1B2B47","#0E4E72","#156C99","#0098B2","#00CFDF"],"purple":["#180716","#13112D","#261044","#411357","#621E78","#813089"]},"hair":{"orange":["#260D14","#6A1108","#A42600","#BF4000","#E55600","#FF8A00"],"chestnut":["#200C0D","#3A130E","#63200B","#81310A","#B6550E","#D28102"],"dark_brown":["#050100","#160701","#290E02","#421603","#5F1F04","#792806"],"black":["#000000","#080A0A","#101414","#1C2222","#31313E","#4A5057"],"ash":["#2D061B","#642442","#935065","#C18F8A","#EDDF95","#FFF1C1"]},"metal":{"steel":["#1D131E","#4D4A5D","#726B7E","#867E7F","#C4B59F","#FFFFFF"],"iron":["#000000","#1B192B","#29253A","#343043","#484152","#726B7E"],"gold":["#2E2533","#6D4A00","#966600","#DC6F35","#FFC95A","#FFFF61"],"bronze":["#4F2313","#6D4A00","#966600","#BF8200","#E7A820","#FBE3B0"],"copper":["#691503","#7B2008","#973C23","#9D5427","#EC855C","#FFC95A"],"silver":["#1D131E","#31313E","#4A5057","#818B8B","#D6E1D3","#FFFFFF"]}};
+// Each LPC layer ships in one base colour: bodies and heads in body/light, cloth in cloth/white,
+// hair in hair/orange, metal in metal/steel. Recolouring swaps those six exact colours for another set.
+const BASE = { body: 'light', cloth: 'white', hair: 'orange', metal: 'steel' };
+
+// ---------- layer recipes ----------
+// A layer is { z, url(anim) } where url returns a path under assets/lpc, or { url, n, map } to borrow frames
+// from another animation, or null when the layer has nothing for that animation.
+const ANIMS = { idle: 2, slash: 6, hurt: 6, walk: 9 };
+const L = (base, z, pal) => ({ z, pal, url: a => `${base}/${a}.png` });
+const body = pal => L('body/bodies/male', 10, pal && ['body', pal]);
+const head = (kind, pal) => L(`head/heads/${kind}`, 100, pal && ['body', pal]);
+const dagger = { z: 140, url: a => a === 'idle' ? { url: 'weapon/sword/dagger/walk/dagger.png', n: 9, map: [0, 0] } : `weapon/sword/dagger/${a}/dagger.png` };
+const sword = metal => [
+  { z: 8,   url: a => a === 'slash' ? `weapon/sword/arming/attack_slash/bg/${metal}.png` : `weapon/sword/arming/universal/bg/${a}/${metal}.png` },
+  { z: 140, url: a => a === 'slash' ? `weapon/sword/arming/attack_slash/fg/${metal}.png` : `weapon/sword/arming/universal/fg/${a}/${metal}.png` }];
+const shield = (paint, trim) => [
+  { z: 4,   pal: ['cloth', paint], url: a => a === 'idle' ? 'shield/heater/original/paint/bg/idle.png' : null },
+  { z: 4.5, pal: ['metal', trim],  url: a => a === 'idle' ? 'shield/heater/original/trim/bg/idle.png' : null },
+  { z: 112, pal: ['cloth', paint], url: a => `shield/heater/original/paint/fg/${a}.png` },
+  { z: 113, pal: ['metal', trim],  url: a => `shield/heater/original/trim/fg/${a}.png` }];
+const cape = color => [{ ...L('cape/solid/bg', 5, ['cloth', color]) }, { ...L('cape/solid/fg', 85, ['cloth', color]) }];
+const pants = c => L('legs/pants/male', 20, ['cloth', c]);
+const shirt = c => L('torso/clothes/longsleeve/longsleeve/male', 35, ['cloth', c]);
+const hair = c => L('hair/plain/adult', 120, ['hair', c]);
+const helm = (kind, metal) => L(`hat/helmet/${kind}/adult`, 130, metal && ['metal', metal]);
+const plate = metal => [L('torso/armour/plate/male', 60, metal && ['metal', metal]), L('legs/armour/plate/male', 22, metal && ['metal', metal]), L('feet/armour/plate/male', 15, metal && ['metal', metal])];
+
+const TIERS = [
+  { lvl: 1,  name: 'Novice',   desc: 'Linen tunic and a dagger',
+    layers: [body(), head('human/male'), pants('brown'), L('feet/shoes/basic/male', 15, ['cloth', 'leather']), shirt('blue'), hair('chestnut'), dagger] },
+  { lvl: 4,  name: 'Squire',   desc: 'Leather armour, boots, iron sword',
+    layers: [body(), head('human/male'), pants('walnut'), L('feet/boots/basic/male', 25, ['cloth', 'leather']), shirt('navy'), L('torso/armour/leather/male', 60), hair('chestnut'), ...sword('iron')] },
+  { lvl: 8,  name: 'Knight',   desc: 'Chainmail, helm, shield, steel sword',
+    layers: [body(), head('human/male'), L('legs/armour/plate/male', 22), L('feet/boots/basic/male', 25, ['cloth', 'leather']), shirt('navy'), L('torso/chainmail/male', 50), hair('chestnut'), helm('nasal'), ...shield('blue', 'steel'), ...sword('steel')] },
+  { lvl: 12, name: 'Champion', desc: 'Plate armour, cape, golden sword',
+    layers: [...cape('red'), body(), head('human/male'), ...plate('silver'), helm('armet', 'silver'), ...shield('red', 'gold'), ...sword('gold')] },
+];
+
+const MONSTERS = {
+  goblin:   { name: 'Goblin',      layers: [body('green'), head('goblin/adult', 'green'), pants('brown'), dagger] },
+  wolf:     { name: 'Wolfkin',     layers: [body('fur_grey'), head('wolf/male', 'fur_grey'), pants('leather')] },
+  skeleton: { name: 'Skeleton',    layers: [L('body/bodies/skeleton', 10), L('head/heads/skeleton/adult', 100), ...sword('iron')] },
+  orc:      { name: 'Orc Raider',  layers: [body('dark_green'), head('orc/male', 'dark_green'), pants('charcoal'), L('torso/armour/leather/male', 60), ...sword('iron')] },
+  minotaur: { name: 'Thornhide Minotaur', boss: true, layers: [body('fur_brown'), head('minotaur/male', 'fur_brown'), L('legs/armour/plate/male', 22, ['metal', 'iron']), L('torso/armour/leather/male', 60), ...sword('steel')] },
+  boneking: { name: 'Bone King',   boss: true, layers: [...cape('purple'), L('body/bodies/skeleton', 10), L('head/heads/skeleton/adult', 100), L('torso/armour/plate/male', 60, ['metal', 'iron']), helm('horned', 'gold'), ...sword('gold')] },
+  troll:    { name: 'Troll Warlord', boss: true, layers: [body('pale_green'), head('troll/adult', 'pale_green'), ...plate('bronze'), ...sword('steel')] },
+};
+
+const ZONES = [
+  { title: 'Greenwood Clearing', scene: 'forest',  monsters: ['goblin', 'wolf'],              boss: 'minotaur' },
+  { title: 'Castle Gate',        scene: 'castle',  monsters: ['skeleton', 'orc'],             boss: 'boneking' },
+  { title: 'Ember Depths',       scene: 'dungeon', monsters: ['orc', 'skeleton', 'wolf'],     boss: 'troll' },
+];
+
+// ---------- state ----------
+const S = { level: 1, xp: 0, gold: 0, zone: 0, wave: 1, skills: Object.fromEntries(SKILLS.map(s => [s.id, 0])), solved: 0, worn: 0 };
+const xpNeed = l => Math.round(100 * Math.pow(1.35, l - 1));
+const sk = id => S.skills[id];
+const tierFor = lvl => TIERS.reduce((t, x, i) => lvl >= x.lvl ? i : t, 0);
+const gearPower = () => [0, 6, 14, 26][S.worn];
+const power = () => 10 + S.level * 2 + sk('arrays') * 2 + sk('linked') + sk('sliding') + gearPower();
+const atkSpeed = () => 1 + (sk('trees') + sk('graphs')) * 0.03;
+const crit = () => 0.05 + sk('dp') * 0.04 + sk('recur') * 0.02;
+const goldMult = () => 1 + sk('hash') * 0.05;
+
+// ---------- loading and recolouring ----------
+const IMG = {};   // "url|pal" -> canvas or null
+const TILE = {};
+const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function loadImg(src) { return new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+function recolour(img, pal) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+  if (!pal) return c;
+  const [group, to] = pal, from = PAL[group][BASE[group]], dest = PAL[group][to];
+  if (to === BASE[group]) return c;
+  const map = new Map(from.map((h, i) => [hex(h).join(','), hex(dest[i])]));
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const m = map.get(p[i] + ',' + p[i + 1] + ',' + p[i + 2]);
+    if (m) { p[i] = m[0]; p[i + 1] = m[1]; p[i + 2] = m[2]; }
+  }
+  x.putImageData(d, 0, 0); return c;
+}
+const srcOf = (layer, anim) => { const u = layer.url(anim); return u == null ? null : typeof u === 'string' ? { url: u } : u; };
+const keyOf = (layer, src) => src.url + '|' + (layer.pal ? layer.pal.join(':') : '');
+async function loadAll() {
+  const jobs = new Map();
+  const recipes = [...TIERS.map(t => t.layers), ...Object.values(MONSTERS).map(m => m.layers)];
+  for (const layers of recipes) for (const layer of layers) for (const anim in ANIMS) {
+    const src = srcOf(layer, anim); if (!src) continue;
+    const key = keyOf(layer, src); if (jobs.has(key)) continue;
+    jobs.set(key, loadImg('assets/lpc/' + src.url).then(img => { IMG[key] = img && recolour(img, layer.pal); }));
+  }
+  for (const t of ['grass', 'dirt', 'treetop', 'trunk', 'castlewalls', 'dungeon', 'lavarock', 'cement', 'castlefloors_outside', 'rock'])
+    jobs.set(t, loadImg(`assets/tiles/${t}.png`).then(i => TILE[t] = i));
+  await Promise.all(jobs.values());
+}
+
+// ---------- compositing: stack every layer into one strip of 128px frames per animation ----------
+// LPC sheets use 64px frames in four rows (up, left, down, right); oversize weapon swings use 128px frames.
+const FR = 128, ROW = { up: 0, left: 1, down: 2, right: 3 };
+const sheetCache = new Map();
+function compose(id, layers, anim, dir) {
+  const ck = id + '|' + anim + '|' + dir;
+  if (sheetCache.has(ck)) return sheetCache.get(ck);
+  const n = ANIMS[anim], c = document.createElement('canvas'); c.width = n * FR; c.height = FR;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  for (const layer of [...layers].sort((a, b) => a.z - b.z)) {
+    const src = srcOf(layer, anim); if (!src) continue;
+    const img = IMG[keyOf(layer, src)]; if (!img) continue;
+    const sn = src.n || n, fw = img.width / sn, rows = Math.round(img.height / fw), row = rows === 1 ? 0 : ROW[dir], off = (FR - fw) / 2;
+    for (let f = 0; f < n; f++) {
+      const sf = src.map ? src.map[f] : f;
+      x.drawImage(img, sf * fw, row * fw, fw, fw, f * FR + off, off, fw, fw);
+    }
+  }
+  sheetCache.set(ck, c); return c;
+}
+
+// ---------- scenes built from LPC Base Assets tiles (native pixels, drawn at 2x) ----------
+const W = 320, H = 140, GROUND = 120;
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+const sceneCache = {};
+function scene(kind) {
+  if (sceneCache[kind]) return sceneCache[kind];
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; const r = rng(7 + kind.length);
+  const T = (img, sx, sy, sw, sh, dx, dy) => x.drawImage(TILE[img], sx, sy, sw, sh, Math.round(dx), Math.round(dy), sw, sh);
+  const fill = (img, y0, y1, variants = [[0, 160], [32, 160], [64, 160]], weights = [.7, .15, .15]) => {
+    for (let y = y0; y < y1; y += 32) for (let xx = 0; xx < W; xx += 32) {
+      let v = r(), i = 0; while (i < weights.length - 1 && v > weights[i]) { v -= weights[i]; i++; }
+      T(img, variants[i][0], variants[i][1], 32, 32, xx, y);
+    }
+  };
+  // a horizontal strip of terrain that starts with its top edge at y0 (LPC terrain blob: 3x3 at (0,64))
+  const band = (img, y0, y1) => { for (let xx = 0; xx < W; xx += 32) { T(img, 32, 64, 32, 32, xx, y0); for (let y = y0 + 32; y < y1; y += 32) T(img, 32, 96, 32, 32, xx, y); } };
+  if (kind === 'forest') {
+    fill('grass', 0, H);
+    band('dirt', 86, H);
+    for (let i = 0; i < 8; i++) T('grass', 0, [0, 32][i % 2], 32, 32, r() * W, 50 + r() * 26);   // grass tufts
+    const trees = [];
+    for (let xx = -50; xx < W; xx += 50 + r() * 18) trees.push({ x: xx, y: -92 + r() * 12, k: r() < .55 ? 1 : 0, v: r() < .5 ? 0 : 1 });
+    for (let xx = -20; xx < W; xx += 90 + r() * 40) trees.push({ x: xx, y: -62 + r() * 10, k: r() < .5 ? 1 : 0, v: r() < .5 ? 0 : 1 });
+    trees.sort((a, b) => a.y - b.y);
+    for (const t of trees) { T('trunk', t.v * 96, 0, 96, 96, t.x, t.y + 64); T('treetop', t.v * 96, t.k * 112, 96, 112, t.x, t.y); }
+  } else if (kind === 'castle') {
+    fill('cement', 0, H);
+    for (let xx = 0; xx < W; xx += 128) T('castlewalls', 0, 192, 128, 128, xx, -50);
+    band('dirt', 92, H);
+  } else {
+    fill('lavarock', 0, H);
+    for (let xx = 0; xx < W; xx += 96) T('dungeon', 0, 0, 96, 104, xx, -30);
+    band('dirt', 92, H);
+  }
+  // darken the top so the zone name and HP bars read well
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(8,8,12,.55)'); g.addColorStop(.3, 'rgba(8,8,12,.12)'); g.addColorStop(1, 'rgba(8,8,12,.25)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  return sceneCache[kind] = c;
+}
+
+// ---------- actors ----------
+const flashCv = document.createElement('canvas'); flashCv.width = FR; flashCv.height = FR;
+const flashCtx = flashCv.getContext('2d');
+class Actor {
+  constructor(id, layers, x, dir, scale = 1) { this.id = id; this.layers = layers; this.x = x; this.dir = dir; this.scale = scale; this.dx = 0; this.flash = 0; this.alpha = 1; this.play('idle', { fps: 2.5 }); }
+  setLayers(id, layers) { this.id = id; this.layers = layers; }
+  play(anim, { fps = 10, loop = true, onEnd, onFrame, frames } = {}) {
+    Object.assign(this, { anim, t: 0, fps, loop, onEnd, onFrame, fired: false, frames });
+  }
+  get n() { return this.frames ? this.frames.length : ANIMS[this.anim]; }
+  get frame() { const f = Math.floor(this.t * this.fps), i = this.loop ? f % this.n : Math.min(f, this.n - 1); return this.frames ? this.frames[i] : i; }
+  update(dt) {
+    this.t += dt; this.flash = Math.max(0, this.flash - dt * 4);
+    if (this.onFrame && !this.fired && Math.floor(this.t * this.fps) >= this.onFrame[0]) { this.fired = true; this.onFrame[1](); }
+    if (!this.loop && this.t * this.fps >= this.n) { const cb = this.onEnd; this.onEnd = null; cb && cb(); }
+  }
+  draw(ctx) {
+    const sheet = compose(this.id, this.layers, this.anim, this.dir), s = this.scale, w = FR * s;
+    const cx = this.x + this.dx, top = GROUND - 94 * s;   // feet sit about 94px down a 128px frame
+    ctx.save(); ctx.globalAlpha = this.alpha;
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(cx, GROUND - 1, 13 * s, 3.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.drawImage(sheet, this.frame * FR, 0, FR, FR, Math.round(cx - w / 2), Math.round(top), w, w);
+    if (this.flash > 0) {
+      flashCtx.clearRect(0, 0, FR, FR); flashCtx.globalCompositeOperation = 'source-over';
+      flashCtx.drawImage(sheet, this.frame * FR, 0, FR, FR, 0, 0, FR, FR);
+      flashCtx.globalCompositeOperation = 'source-atop'; flashCtx.fillStyle = '#fff'; flashCtx.fillRect(0, 0, FR, FR);
+      ctx.globalAlpha = this.alpha * this.flash * 0.85;
+      ctx.drawImage(flashCv, 0, 0, FR, FR, Math.round(cx - w / 2), Math.round(top), w, w);
+    }
+    ctx.restore();
+  }
+}
+
+// ---------- battle ----------
+const cv = document.getElementById('battle'), ctx = cv.getContext('2d');
+const HERO_X = 104, MON_X = 214, SC = 3;   // world units are native pixels; the canvas draws them at 3x
+let hero, mon, floaters = [], particles = [], shake = 0, heroTimer = 0, monTimer = 0, bossTimer = 0, busy = false, time = 0, powerQueue = 0, glow = 0;
+const IDLE = { fps: 2.5 };
+
+function spawn() {
+  const z = ZONES[S.zone], isBoss = S.wave === 10;
+  const kind = isBoss ? z.boss : z.monsters[(S.wave + S.zone) % z.monsters.length], m = MONSTERS[kind];
+  const tier = S.zone * 10 + S.wave;
+  mon = new Actor(kind, m.layers, W + 60, 'left', isBoss ? 4 / 3 : 1);
+  mon.hp = mon.maxHp = Math.round((isBoss ? 240 : 60) * Math.pow(1.18, tier - 1));
+  mon.boss = isBoss; mon.name = m.name; mon.entering = true;
+  mon.play('walk', { fps: 12, frames: [1, 2, 3, 4, 5, 6, 7, 8] });
+  bossTimer = isBoss ? 30 : 0; monTimer = 1.4;
+  renderWaves();
+  if (isBoss) toast(`Boss: <b>${m.name}</b> · 30 seconds to win`);
+}
+function hit(dmg, isCrit, big) {
+  if (!mon || mon.dead) return;
+  mon.hp = Math.max(0, mon.hp - dmg); mon.flash = 1; mon.dx = big ? 10 : 4;
+  floaters.push({ x: (mon.x + (Math.random() * 20 - 10)) * SC, y: 205, vy: -60, life: 1.1, text: (isCrit ? 'CRIT ' : '') + fmt(dmg), color: big ? '#7fd0ff' : isCrit ? '#ffd76a' : '#fff', size: big ? 34 : isCrit ? 26 : 20 });
+  if (big) { shake = 12; burst(mon.x, GROUND - 40, '#7fd0ff', 26); }
+  if (mon.hp <= 0) kill();
+}
+function kill() {
+  mon.dead = true;
+  const g = Math.round((mon.boss ? 400 : 8 + S.zone * 6 + S.wave * 2) * goldMult());
+  S.gold += g; renderHud();
+  floaters.push({ x: mon.x * SC, y: 180, vy: -40, life: 1.4, text: `+${g} gold`, color: '#e8c26a', size: 22 });
+  burst(mon.x, GROUND - 20, '#e8c26a', 14);
+  mon.play('hurt', { fps: 9, loop: false, onEnd: () => {
+    const wasBoss = mon.boss, name = mon.name;
+    const fade = setInterval(() => { mon.alpha -= .1; if (mon.alpha <= 0) clearInterval(fade); }, 40);
+    if (wasBoss) log(`<b>Defeated the ${name}!</b> <span class="g">+${g} gold</span> · zone cleared`);
+    setTimeout(() => {
+      if (wasBoss) { S.zone = (S.zone + 1) % ZONES.length; S.wave = 1; enterZone(); }
+      else S.wave++;
+      spawn();
+    }, 650);
+  }});
+}
+function enterZone() {
+  const z = ZONES[S.zone];
+  $('zoneTitle').textContent = z.title; $('zoneLabel').textContent = `Zone ${S.zone + 1}`; $('zoneNum').textContent = S.zone + 1;
+  $('bossName').textContent = MONSTERS[z.boss].name;
+  toast(`Entered <b>${z.title}</b>`);
+}
+function heroAttack(strike = false) {
+  busy = true;
+  if (strike) { glow = 1; floaters.push({ x: HERO_X * SC, y: 190, vy: -30, life: 1, text: 'POWER STRIKE', color: '#7fd0ff', size: 18 }); }
+  const lunge = strike ? 48 : 12;
+  hero.play('slash', { fps: strike ? 11 : 13, loop: false,
+    onFrame: [3, () => {
+      if (strike) hit(Math.round(power() * 12), true, true);
+      else { const c = Math.random() < crit(); hit(Math.round(power() * (c ? 2 : 1) * (0.9 + Math.random() * 0.2)), c, false); }
+    }],
+    onEnd: () => { hero.play('idle', IDLE); busy = false; } });
+  hero.lunge = { t: 0, len: 6 / (strike ? 11 : 13), dist: lunge };
+}
+function monAttack() {
+  if (!mon || mon.dead || mon.entering) return;
+  mon.lunge = { t: 0, len: 6 / 11, dist: -14 };
+  mon.play('slash', { fps: 11, loop: false, onFrame: [3, () => { hero.flash = .7; if (!busy) hero.dx = -5; }],
+    onEnd: () => !mon.dead && mon.play('idle', IDLE) });
+}
+function burst(x, y, color, n) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 80; particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: .6 + Math.random() * .5, color }); } }
+function stepLunge(a, dt) {
+  if (a.lunge) { a.lunge.t += dt; const k = Math.min(1, a.lunge.t / a.lunge.len); a.dx = Math.sin(k * Math.PI) * a.lunge.dist; if (k >= 1) { a.lunge = null; a.dx = 0; } }
+  else a.dx *= Math.pow(.001, dt);
+}
+
+function drawHpBar(x, y, w, frac, label, sub) {
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; roundRect(x - 2, y - 2, w + 4, 14, 7); ctx.fill();
+  ctx.fillStyle = '#3a1513'; roundRect(x, y, w, 10, 5); ctx.fill();
+  ctx.fillStyle = '#e5534b'; roundRect(x, y, Math.max(0, w * frac), 10, 5); ctx.fill();
+  ctx.font = '600 15px Georgia, serif'; ctx.fillStyle = '#ece7dc'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+  ctx.fillText(label, x + w / 2, y - 8); ctx.shadowBlur = 0;
+  if (sub) { ctx.font = '500 11px system-ui'; ctx.fillStyle = '#ece7dcbb'; ctx.fillText(sub, x + w / 2, y + 26); }
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; time += dt;
+  if (mon && mon.entering) {
+    mon.x = Math.max(MON_X, mon.x - 80 * dt);
+    if (mon.x <= MON_X) { mon.entering = false; mon.play('idle', IDLE); }
+  }
+  if (mon && !mon.dead && !mon.entering) {
+    heroTimer -= dt * atkSpeed();
+    if (!busy && powerQueue > 0) { powerQueue--; heroAttack(true); }
+    else if (!busy && heroTimer <= 0) { heroTimer = 1.25; heroAttack(false); }
+    monTimer -= dt; if (monTimer <= 0) { monTimer = mon.boss ? 2.4 : 3.2; monAttack(); }
+    if (mon.boss) { bossTimer -= dt; if (bossTimer <= 0) bossFail(); }
+  }
+  hero.update(dt); stepLunge(hero, dt);
+  if (mon) { mon.update(dt); stepLunge(mon, dt); }
+  floaters.forEach(f => { f.y += f.vy * dt; f.life -= dt; }); floaters = floaters.filter(f => f.life > 0);
+  particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 160 * dt; p.life -= dt; }); particles = particles.filter(p => p.life > 0);
+  shake = Math.max(0, shake - dt * 40); glow = Math.max(0, glow - dt * 1.4);
+
+  ctx.setTransform(SC, 0, 0, SC, 0, 0); ctx.imageSmoothingEnabled = false;
+  if (shake) ctx.translate((Math.random() - .5) * shake / SC, (Math.random() - .5) * shake / SC);
+  ctx.drawImage(scene(ZONES[S.zone].scene), 0, 0);
+  if (glow) { const g = ctx.createRadialGradient(hero.x + hero.dx, GROUND - 30, 4, hero.x + hero.dx, GROUND - 30, 44); g.addColorStop(0, `rgba(127,208,255,${.55 * glow})`); g.addColorStop(1, 'rgba(127,208,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  hero.draw(ctx); mon && mon.draw(ctx);
+  particles.forEach(p => { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 1.5, 1.5); }); ctx.globalAlpha = 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (mon && !mon.dead && !mon.entering) drawHpBar(mon.x * SC - 90, 104, 180, mon.hp / mon.maxHp, mon.name + (mon.boss ? ' · Boss' : ''), mon.boss ? `${Math.ceil(bossTimer)}s left · ${fmt(mon.hp)} HP` : `${fmt(mon.hp)} HP`);
+  drawHpBar(HERO_X * SC - 70, 104, 140, 1, 'You', `Lv ${S.level} · ${power()} power`);
+  floaters.forEach(f => { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.font = `800 ${f.size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#000a'; ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }); ctx.globalAlpha = 1;
+  drawPortrait();
+  requestAnimationFrame(frame);
+}
+function bossFail() {
+  bossTimer = 0; const name = mon.name;
+  toast(`The ${name} is too strong. <b>Solve a problem</b> to power up, then try again.`, 4200);
+  log(`Retreated from the <b>${name}</b>. Needs more power.`);
+  mon.dead = true; mon.alpha = 0; S.wave = 9; setTimeout(spawn, 700);
+}
+
+// ---------- gear ----------
+function wear(i, announce) {
+  S.worn = i; hero.setLayers('tier' + i, TIERS[i].layers);
+  $('tierName').textContent = TIERS[i].name; renderTiers(announce ? i : -1); renderHud();
+  burst(hero.x, GROUND - 30, '#e8c26a', 24);
+}
+function renderTiers(flash = -1) {
+  $('tiers').innerHTML = TIERS.map((t, i) => {
+    const locked = S.level < t.lvl;
+    return `<button class="tier ${locked ? 'locked' : ''} ${S.worn === i ? 'worn' : ''} ${flash === i ? 'flash' : ''}" data-t="${i}" title="${locked ? 'Unlocks at level ' + t.lvl + ' · click to preview' : 'Click to wear'}">
+      <canvas width="72" height="72" data-p="${i}"></canvas>
+      <span class="tl">${S.worn === i ? 'Wearing' : locked ? 'Level ' + t.lvl : 'Unlocked'}</span>
+      <span class="tn">${t.name}</span><span class="td">${t.desc}</span>
+      ${locked ? '<img class="lock" src="assets/icons/locked-chest.svg" alt="">' : ''}</button>`;
+  }).join('');
+  document.querySelectorAll('canvas[data-p]').forEach(c => {
+    const i = +c.dataset.p, sheet = compose('tier' + i, TIERS[i].layers, 'idle', 'down'), x = c.getContext('2d');
+    x.imageSmoothingEnabled = false; x.drawImage(sheet, 32, 28, 64, 64, -18, -16, 108, 108);
+  });
+}
+document.getElementById('tiers').addEventListener('click', e => {
+  const b = e.target.closest('.tier'); if (!b) return;
+  const i = +b.dataset.t;
+  if (S.level < TIERS[i].lvl) toast(`Previewing <b>${TIERS[i].name}</b> gear · unlocks at level ${TIERS[i].lvl}`);
+  wear(i);
+});
+
+// ---------- portrait ----------
+const pc = document.getElementById('portrait').getContext('2d'); pc.imageSmoothingEnabled = false;
+function drawPortrait() {
+  const sheet = compose(hero.id, hero.layers, 'idle', 'down');
+  pc.clearRect(0, 0, 64, 64); pc.drawImage(sheet, (Math.floor(time * 2.5) % 2) * FR + 44, 38, 40, 40, 0, 2, 64, 64);
+}
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+function renderHud() {
+  $('lvl').textContent = S.level; $('xp').textContent = S.xp; $('xpNext').textContent = xpNeed(S.level);
+  $('xpBar').style.width = (100 * S.xp / xpNeed(S.level)) + '%'; $('power').textContent = power(); $('gold').textContent = fmt(S.gold);
+}
+function renderWaves() {
+  $('waves').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i + 1 < S.wave ? 'done' : i + 1 === S.wave ? 'cur' : ''} ${i === 9 ? 'boss' : ''}"></i>`).join('');
+}
+function renderSkills(bump) {
+  $('skills').innerHTML = SKILLS.map(s => `<div class="skill ${bump === s.id ? 'bump' : ''}" title="${s.perk}"><div class="ic"><img src="assets/icons/${s.icon}.svg" alt=""></div>
+    <div class="n">${s.name}<em>${S.skills[s.id]}</em></div><div class="p">${s.perk}</div></div>`).join('');
+}
+let quests = [];
+function newQuest(exclude = []) {
+  const opts = POOL.filter(q => !exclude.includes(q[0]));
+  const [title, diff, topic] = opts[Math.floor(Math.random() * opts.length)];
+  return { title, diff, topic, done: false };
+}
+function renderQuests() {
+  $('quests').innerHTML = quests.map((q, i) => {
+    const s = SKILLS.find(x => x.id === q.topic);
+    return `<div class="quest ${q.done ? 'done' : ''}"><div class="t">${q.title}</div>
+      <button data-i="${i}" ${q.done ? 'disabled' : ''}>${q.done ? 'Solved ✓' : 'Solve (demo)'}</button>
+      <div class="m"><span class="diff ${q.diff}">${q.diff}</span>·<span>${s.name}</span>·<span class="reward">+${XP_FOR[q.diff]} XP</span></div></div>`;
+  }).join('');
+}
+$('quests').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const q = quests[+b.dataset.i]; if (q.done) return;
+  q.done = true; solve(q); renderQuests();
+  setTimeout(() => { const i = quests.indexOf(q); quests[i] = newQuest(quests.map(x => x.title)); renderQuests(); }, 1600);
+});
+function solve(q) {
+  const gain = XP_FOR[q.diff]; S.xp += gain; S.skills[q.topic]++; S.solved++;
+  const s = SKILLS.find(x => x.id === q.topic);
+  log(`Solved <b>${q.title}</b> <span class="xp">+${gain} XP</span> · ${s.name} → ${S.skills[q.topic]}`);
+  floaters.push({ x: HERO_X * SC, y: 175, vy: -40, life: 1.6, text: `+${gain} XP`, color: '#7fd0ff', size: 28 });
+  burst(hero.x, GROUND - 40, '#7fd0ff', 18);
+  powerQueue++;
+  const before = S.level, tierBefore = tierFor(before);
+  while (S.xp >= xpNeed(S.level)) { S.xp -= xpNeed(S.level); S.level++; }
+  if (S.level > before) {
+    const t = tierFor(S.level), newGear = t > tierBefore;
+    $('lvlMsg').textContent = newGear ? `Level ${S.level} · New gear: ${TIERS[t].name} set` : `Level ${S.level} · Power ${power()}`;
+    const el = $('levelup'); el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    burst(hero.x, GROUND - 30, '#e8c26a', 40);
+    log(`<b>Reached level ${S.level}!</b> Power is now ${power()}.`);
+    if (newGear) { wear(t, true); log(`<b>Unlocked the ${TIERS[t].name} set:</b> ${TIERS[t].desc.toLowerCase()}.`); }
+    else renderTiers();
+  }
+  renderHud(); renderSkills(q.topic);
+}
+function log(html) { const li = document.createElement('li'); li.innerHTML = html; $('feed').prepend(li); while ($('feed').children.length > 30) $('feed').lastChild.remove(); }
+let toastT; function toast(html, ms = 2600) { const t = $('toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+
+// ---------- start ----------
+loadAll().then(() => {
+  $('loading').remove();
+  hero = new Actor('tier0', TIERS[0].layers, HERO_X, 'right');
+  quests = [newQuest()]; while (quests.length < 5) quests.push(newQuest(quests.map(q => q.title)));
+  quests.sort((a, b) => ['Easy', 'Medium', 'Hard'].indexOf(a.diff) - ['Easy', 'Medium', 'Hard'].indexOf(b.diff));
+  renderHud(); renderSkills(); renderQuests(); renderWaves(); renderTiers(); enterZone(); spawn();
+  log('Synced <b>3 submissions</b> from yesterday (demo)');
+  requestAnimationFrame(frame);
+});
+</script>
+</body>
+</html>

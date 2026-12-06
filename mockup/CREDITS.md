@@ -1,0 +1,31 @@
+# Mock-up asset credits
+
+| Asset | Author | Licence | Source |
+|---|---|---|---|
+| Hero (`assets/hero`) – Fantasy Warrior | Luiz Melo | CC0 | https://luizmelo.itch.io/fantasy-warrior |
+| Monsters (`assets/monsters`) – Monsters Creatures Fantasy | Luiz Melo | CC0 | https://luizmelo.itch.io/monsters-creatures-fantasy |
+| Boss (`assets/boss`) – Evil Wizard | Luiz Melo | CC0 | https://luizmelo.itch.io/evil-wizard |
+| Forest zone (`assets/bg/forest`) – Parallax Forest | Luis Zuno (ansimuz) | CC0 | https://opengameart.org/content/parallax-forest-background |
+| Coast zone (`assets/bg/cliffs`) – Magic Cliffs Environment | Luis Zuno (ansimuz) | CC0 | https://opengameart.org/content/magic-cliffs-environment |
+| Town zone (`assets/bg/town`) – Gothicvania Town | Luis Zuno (ansimuz) | CC0 | https://opengameart.org/content/gothicvania-town |
+| Graveyard zone (`assets/bg/cemetery`) – Gothicvania Cemetery | Luis Zuno (ansimuz) | CC0 | https://opengameart.org/content/gothicvania-cemetery-pack |
+| Outfit: Sellsword (`assets/skins/medieval-warrior`) – Medieval Warrior Pack | Luiz Melo | CC0 | https://luizmelo.itch.io/medieval-warrior-pack |
+| Outfit: The King (`assets/skins/medieval-king`) – Medieval King Pack | Luiz Melo | CC0 | https://luizmelo.itch.io/medieval-king-pack |
+| Outfit: The Queen (`assets/skins/medieval-king-2`) – Medieval King Pack 2 | Luiz Melo | CC0 | https://luizmelo.itch.io/medieval-king-pack-2 |
+| Outfit: Hero Knight (`assets/skins/hero-knight`) – Hero Knight | Luiz Melo | CC0 | https://luizmelo.itch.io/hero-knight |
+| Outfit: Ronin (`assets/skins/martial-hero`) – Martial Hero | Luiz Melo | CC0 | https://luizmelo.itch.io/martial-hero |
+| Item icons (`assets/items`) – 496 pixel art icons for medieval/fantasy RPG | Henrique Lazarini (7Soul1) | CC0 | https://opengameart.org/node/39455 |
+| Skill icons (`assets/icons`) | Lorc, Delapouite (game-icons.net) | CC-BY 3.0 | https://game-icons.net |
+
+Notes:
+- The Luiz Melo sprite sheets were taken from public GitHub copies of the CC0 packs, because itch.io's download flow can't be scripted. For the real game, download them from the itch.io pages above.
+- Each background folder keeps the pack's own licence file (`LICENSE.txt`).
+
+## Code libraries (vendor/)
+
+| Library | Version | Licence | Used for |
+|---|---|---|---|
+| [CodeMirror](https://codemirror.net/5/) | 5.65.21 | MIT (`vendor/codemirror/LICENSE`) | The code editor in `code.html` (bonus problems) |
+| [Pyodide](https://pyodide.org) | 314.0.8 | MPL-2.0 | Running Python in the browser |
+
+Both are copied in so the page works offline. The coding problems in `problems.js` are written for this project.

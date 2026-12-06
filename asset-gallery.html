@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Idle RPG asset gallery</title>
+<style>
+  :root { --bg:#14161b; --card:#1d2027; --line:#2c303a; --text:#e7e9ee; --dim:#9aa1ad; --ok:#5ec27a; --warn:#e0b04a; --bad:#e06a5a; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px clamp(16px,4vw,48px) 64px; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,sans-serif; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  .lede { color:var(--dim); margin:0 0 28px; max-width:70ch; }
+  section { margin:0 0 40px; }
+  h2 { margin:0; font-size:19px; }
+  h2 a { color:inherit; text-decoration:none; } h2 a:hover { text-decoration:underline; }
+  .meta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0 4px; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--dim); }
+  .tag.ok { color:var(--ok); border-color:color-mix(in srgb,var(--ok) 40%,transparent); }
+  .tag.warn { color:var(--warn); border-color:color-mix(in srgb,var(--warn) 40%,transparent); }
+  .tag.bad { color:var(--bad); border-color:color-mix(in srgb,var(--bad) 40%,transparent); }
+  .note { color:var(--dim); font-size:13.5px; margin:4px 0 14px; max-width:80ch; }
+  h3 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:18px 0 8px; font-weight:600; }
+  .grid { display:grid; gap:10px; grid-template-columns:repeat(auto-fill,minmax(var(--min,110px),1fr)); }
+  figure { margin:0; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  figure a { display:flex; align-items:center; justify-content:center; width:100%; height:var(--h,96px);
+    background:repeating-conic-gradient(#23262e 0 25%, #1b1d23 0 50%) 0 0/16px 16px; border-radius:4px; }
+  figure img { max-width:100%; max-height:100%; image-rendering:pixelated; }
+  figure.smooth img { image-rendering:auto; }
+  figcaption { font-size:11.5px; color:var(--dim); text-align:center; word-break:break-word; }
+  .wide { --min:260px; --h:170px; }
+  .big { --min:200px; --h:150px; }
+</style>
+</head>
+<body>
+<h1>Idle RPG asset gallery</h1>
+<p class="lede">Art from the open source idle RPGs on the list, loaded straight from GitHub. Click an image to open the full file.
+The licence tags describe the <em>art</em>, which often differs from the code licence.</p>
+<div id="app"></div>
+
+<script>
+const raw = (repo, branch, path) =>
+  `https://raw.githubusercontent.com/${repo}/${branch}/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+const sections = [
+  {
+    name: 'PepperTown', repo: 'cxong/PepperTown', branch: 'master',
+    tags: [['Code: MIT','ok'], ['Art: CC-BY / CC-BY-SA / CC0 (credit needed)','warn']],
+    note: 'Every piece of art is credited in the README, mostly from OpenGameArt. Characters come from Pepper&Carrot by David Revoy (CC-BY 4.0). You can reuse it if you credit the artists; CC-BY-SA items also require that your changes use the same licence.',
+    groups: [
+      { title: 'Cover & title', cls: 'wide', files: ['cover.png','assets/images/title.png','assets/images/splash04.png'] },
+      { title: 'Sprite sheets', cls: 'wide', files: ['assets/images/characters.png','assets/images/basictiles.png','assets/images/roguelikeitems.png'] },
+      { title: 'Characters & UI', files: ['assets/images/pepper.png','assets/images/saffron.png','assets/images/coriander.png','assets/images/shichimi.png',
+        'assets/images/portrait-weapon.png','assets/images/portrait-armor.png','assets/images/portrait-magic.png','assets/images/portrait-item.png',
+        'assets/images/sCoin.png','assets/images/button.png','assets/images/dialog-back.png','assets/images/select-frame.png','assets/images/bar-back.png','assets/images/bar-front.png','assets/images/win.png','assets/images/hand.png'] },
+    ],
+  },
+  {
+    name: 'Idle Fantasy', repo: 'tristinbaker/IdleFantasy', branch: 'main',
+    tags: [['Code: GPL-3.0','warn'], ['Art: third-party packs','bad']],
+    note: 'The best-looking set, but the in-game credits point to itch.io and Ko-fi artists (Wenrexa banners, Shikashi fantasy icons, Pixylac characters, ElvGames interiors). Those packs have their own licences, and paid packs usually forbid redistribution. Treat this as reference only, and buy or download the packs from the artists yourself.',
+    groups: [
+      { title: 'Screenshot', cls: 'big', smooth: true, files: ['fastlane/metadata/android/en-US/images/phoneScreenshots/1.png'] },
+      { title: 'Season banners', cls: 'wide', files: ['banner_spring','banner_summer','banner_fall','banner_winter'].map(f => `app/src/main/res/drawable/${f}.png`) },
+      { title: 'Skill icons', files: ['attack','strength','defense','hitpoints','ranged','magic','prayer','slayer','mining','smithing','fishing','cooking','woodcutting','firemaking','fletching','crafting','herblore','farming','agility','thieving','runecrafting','construction','mercantile','expedition','combat'].map(s => `app/src/main/res/drawable/skill_${s}.png`) },
+      { title: 'Bosses', cls: 'big', files: ['balrog','brood_empress','demon_lord','king_black_dragon','kraken','kurzul','last_elder','obsidian_colossus','sea_serpent','sol_invictus','the_hollow_king','the_vault_guardian','the_world_ender','void_sovereign'].map(b => `app/src/main/assets/sprites/bosses/${b}.png`) },
+      { title: 'Character bodies (layered sprites)', files: ['human_skin1','human_skin3','elf_skin2','dwarf_skin1','gnome_skin4','halfling_skin2','orc_skin6','orc_skin9'].map(b => `app/src/main/assets/sprites/characters/generic/body/${b}.png`) },
+    ],
+  },
+  {
+    name: 'Idle RPG Slime Adventure', repo: 'raxelf/Idle-RPG-Slime-Adventure', branch: 'main',
+    tags: [['Code: GPL-3.0','warn'], ['Art: source not credited','bad']],
+    note: 'A Unity project with about 400 sprites. The repo does not say where the art came from; the food icons look like a well-known free itch.io pack. Find the original packs before you reuse any of it.',
+    groups: [
+      { title: 'Backgrounds', cls: 'wide', files: ['Background','Bg-1','Bg-3','Bg-5','Cave_Background','World_Boss_BG','Menu_Background'].map(f => `Assets/Assets/Background/${f}.png`) },
+      { title: 'Food items', files: ['05_apple_pie','07_bread','09_baguette','11_bun','13_bacon','15_burger','101_waffle','100_taco_dish'].map(f => `Assets/Assets/Sprites/Food/${f}.png`) },
+      { title: 'Rank emblems', files: [1,5,10,15,20,25,30,35,40,45].map(n => `Assets/Assets/Sprites/Rank/Rank emblems${n}.png`) },
+      { title: 'Emotes', files: [7,10,13,16,19,22,25,28,31].map(n => `Assets/Assets/Sprites/Emoji kont/emote_${String(n).padStart(2,'0')}.png`) },
+    ],
+  },
+  {
+    name: 'Idle Dungeon Crawler', repo: 'deadronos/idle-dungeon-crawler', branch: 'main',
+    tags: [['Code: MIT','ok'], ['Art: AI-generated (Gemini)','warn']],
+    note: 'The README says the art was "generated mostly using Gemini". It falls under the repo\'s MIT licence, but AI-generated art may not be protected by copyright, and some stores ask you to disclose it.',
+    groups: [
+      { title: 'Heroes & enemies', cls: 'big', files: ['hero_warrior','hero_archer','hero_cleric','enemy_goblin','enemy_rat','enemy_skeleton'].map(f => `public/assets/${f}.png`) },
+      { title: 'Dungeon backgrounds', cls: 'wide', files: ['dungeon_bg','dungeon_bg_forgotten_tunnels'].map(f => `public/assets/${f}.png`) },
+      { title: 'UI concept screens', cls: 'wide', smooth: true, files: ['001-character-creation','002-dungeon-view','008-party-basic-stats','011-party-equipment'].map(f => `docs/ARCHITECTURE/conceptimages/${f}.png`) },
+    ],
+  },
+  {
+    name: 'Skill Issue Chronicles', repo: 'GylanSalih/Skill-Issue-Chronicles', branch: 'main',
+    tags: [['Code: MIT','ok'], ['Art: source not stated','warn']],
+    note: 'The README does not say where the art came from. The class names are German (Magier = mage, Schurke = rogue, Heilerin = healer).',
+    groups: [
+      { title: 'Class avatars', cls: 'big', smooth: true, files: ['warrior','paladin','berserk','magier','elementarist','heilerin','assassine','schurke','elfe','tuefftler'].map(f => `src/assets/img/avatars/${f}.png`) },
+      { title: 'Wood resources', files: ['NormalWood','Softwood','WillowWood','EbonyWood','Frostbark','Glowwood','Voidbark','YingWood','YangWood'].map(f => `src/assets/img/Resources/Wood/${f}.png`) },
+      { title: 'Scenery', cls: 'wide', smooth: true, files: ['dungeon','dungeon2','wood_scenery','halloffame_scenery'].map(f => `src/assets/img/scenery/${f}.png`) },
+    ],
+  },
+];
+
+const app = document.getElementById('app');
+for (const s of sections) {
+  const sec = document.createElement('section');
+  sec.innerHTML = `<h2><a href="https://github.com/${s.repo}" target="_blank" rel="noopener">${s.name}</a></h2>
+    <div class="meta"><span class="tag">${s.repo}</span>${s.tags.map(([t,c]) => `<span class="tag ${c}">${t}</span>`).join('')}</div>
+    <p class="note">${s.note}</p>`;
+  for (const g of s.groups) {
+    const h = document.createElement('h3'); h.textContent = g.title; sec.append(h);
+    const grid = document.createElement('div'); grid.className = 'grid ' + (g.cls || '');
+    for (const path of g.files) {
+      const url = raw(s.repo, s.branch, path);
+      const fig = document.createElement('figure'); if (g.smooth) fig.classList.add('smooth');
+      const name = path.split('/').pop().replace(/\.png$/,'');
+      fig.innerHTML = `<a href="${url}" target="_blank" rel="noopener"><img loading="lazy" alt="${name}" src="${url}"></a><figcaption>${name}</figcaption>`;
+      fig.querySelector('img').onerror = () => fig.remove();
+      grid.append(fig);
+    }
+    sec.append(grid);
+  }
+  app.append(sec);
+}
+</script>
+</body>
+</html>

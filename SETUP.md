@@ -1,0 +1,50 @@
+# Setting up the leaderboards
+
+The leaderboards use a free [Supabase](https://supabase.com) project. It stores each player's board name, level, how long they studied each day, and which groups they're in. Game progress itself stays in each player's browser.
+
+This takes about 5 minutes and is done once, by one person.
+
+1. **Create the project.**
+   - Sign in at supabase.com.
+   - Click **New project**, give it a name (for example, "hoursworn") and choose a region near your group.
+   - The free plan is enough. Save the database password somewhere, though the game never needs it.
+2. **Create the tables.**
+   - Open **SQL Editor** and start a new query.
+   - Paste in all of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. It should say "Success. No rows returned".
+3. **Turn off email confirmation.** Go to **Authentication → Sign In / Providers → Email** and switch off **Confirm email**.
+   - This lets friends sign up with just an email and password, without waiting for a confirmation email.
+   - Supabase's built-in email sender only allows a few emails an hour.
+4. **Copy the connection details.** Go to **Project Settings → API Keys** and copy two things:
+   - the **Project URL**, which looks like `https://abcdefghijkl.supabase.co`;
+   - the **publishable key**, which starts with `sb_publishable_`.
+
+   Paste them into [`mockup/config.js`](mockup/config.js), or send them to Claude to do it.
+   - The publishable key is designed to be public, because it can only do what the database rules allow.
+   - **Never** share the **secret** key (`sb_secret_…`) or the old `service_role` key.
+
+After that, each player opens the game, scrolls down to **Leaderboard**, picks a board name, and signs up with an email and password.
+
+## Groups
+
+- Anyone can start a group from the Leaderboard (**+ Join or start a group**). It gets an invite code like `LIBRARY-7KQ2` and an invite link (the game's address with `?join=CODE` on the end).
+- Friends join by opening the link, by typing the code when they sign up, or later with **Join with a code**. They see the group's name, size and owner before they join.
+- A player can be in up to 20 groups, and a group holds up to 50 people. Each player can run up to 10 groups.
+- The person who started a group can remove members, make a new code (the old code and link stop working), or delete the group. Everyone else can leave.
+
+## The global board
+
+- The **Global** tab lists the top 100 players by hours, plus you.
+- It also shows where you stand this week as a percentage, and the typical week. Those count everyone, so one person logging huge hours barely moves them.
+- Each player can switch off **Show my name on the global board**. They still see their own standing.
+
+## What the database rules allow
+
+- Only signed-in players can see anything.
+- You can see your own data, and the name, level and daily hours of people who share a group with you. Strangers only appear on the global board, and only if they left their name switched on.
+- Each player can only write their own name, level and daily hours.
+- Groups can only be changed through the game's actions (create, join, leave, remove, new code, delete), which check who's asking.
+- A day's total can't go above 12 hours, and it can only go up, never down. That means a second device with less time can't wipe out the first device's total.
+
+## Already set up the old version?
+
+Run all of [`supabase/schema.sql`](supabase/schema.sql) again in the SQL Editor. It keeps everyone's data, adds groups, and tightens who can read what. Until players join a group, their board shows only themselves and the Global tab.

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gamify · bonus problems</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+<style>
+  html, body { height: 100%; }
+  body { display: grid; grid-template-columns: minmax(0, 1fr) 400px; overflow: hidden; }
+
+  /* ---------- left: problem + editor ---------- */
+  .ide { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; border-right: 1px solid var(--line); }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .tabs { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
+  .tab { display: inline-flex; align-items: center; gap: 7px; background: transparent; color: var(--dim); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; font: 500 12.5px var(--ui); cursor: pointer; }
+  .tab:hover { border-color: var(--line-2); color: var(--text); }
+  .tab.on { background: var(--panel-2); color: var(--text); border-color: var(--line-2); }
+  .tab .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .tab .dot.Easy { background: var(--easy); } .tab .dot.Medium { background: var(--med); } .tab .dot.Hard { background: var(--hard); }
+  .tab .ok { color: var(--easy); font-weight: 700; }
+  select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 8px; font: 500 12.5px var(--ui); }
+  .pystat { font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+  .pystat.ready { color: var(--easy); }
+
+  .split { display: grid; grid-template-columns: minmax(260px, 38%) minmax(0, 1fr); min-height: 0; }
+  .prob { overflow: auto; padding: 18px 20px 30px; border-right: 1px solid var(--line); }
+  .prob h1 { font: 600 22px/1.2 var(--font); margin: 0 0 8px; }
+  .meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim); margin-bottom: 14px; flex-wrap: wrap; }
+  .meta .pill { border: 1px solid var(--line-2); border-radius: 99px; padding: 2px 9px; display: inline-flex; gap: 5px; align-items: center; }
+  .meta .pill img { width: 13px; height: 13px; opacity: .8; }
+  .prob p { margin: 0 0 12px; line-height: 1.55; }
+  .prob code, .mono { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .prob p code { background: #22242d; border-radius: 4px; padding: 1px 5px; }
+  .prob h3 { font: 600 13px var(--ui); margin: 18px 0 8px; color: var(--text); }
+  .ex { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .ex div { white-space: pre-wrap; word-break: break-word; }
+  .ex .k { color: var(--faint); }
+  .prob ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
+  .hintbtn { margin-top: 16px; background: none; border: 1px dashed var(--line-2); color: var(--dim); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: 500 12px var(--ui); }
+  .hint { margin-top: 10px; color: var(--dim); font-size: 13px; background: #1d1a12; border: 1px solid #4a3d22; border-radius: 8px; padding: 10px 12px; }
+
+  .work { display: grid; grid-template-rows: minmax(0, 1fr) auto minmax(150px, 40%); min-height: 0; min-width: 0; }
+  .editor { min-height: 0; position: relative; }
+  .editor .CodeMirror { position: absolute; inset: 0; height: auto; font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .actions { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); }
+  .actions .sp { flex: 1; font-size: 11.5px; color: var(--faint); }
+  .btn { font: 600 12.5px var(--ui); border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); }
+  .btn:hover { border-color: var(--dim); }
+  .btn.primary { background: var(--gold); color: #15120a; border-color: var(--gold); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.link { background: none; border: 0; color: var(--faint); padding: 8px 6px; font-weight: 500; }
+
+  .results { overflow: auto; padding: 12px 14px; }
+  .verdict { font: 700 17px/1.2 var(--font); margin-bottom: 4px; }
+  .verdict.good { color: var(--easy); } .verdict.bad { color: var(--hard); } .verdict.wait { color: var(--dim); }
+  .vsub { font-size: 12.5px; color: var(--dim); margin-bottom: 10px; }
+  .vsub b { color: var(--xp); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .chip { font-size: 11.5px; border-radius: 6px; padding: 3px 8px; border: 1px solid var(--line-2); color: var(--dim); }
+  .chip.pass { color: var(--easy); border-color: #5ec27a55; } .chip.fail { color: var(--hard); border-color: #e5534b66; } .chip.skip { opacity: .5; }
+  .case { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; grid-template-columns: 90px 1fr; gap: 5px 10px; font-size: 12.5px; }
+  .case .k { color: var(--faint); }
+  .case .v { white-space: pre-wrap; word-break: break-word; }
+  .case .v.bad { color: #ff8a80; }
+  .logs { margin-top: 10px; }
+  .logs pre { margin: 4px 0 0; background: #0b0c0f; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 140px; overflow: auto; font: 12px/1.45 ui-monospace, Menlo, monospace; color: #c9c3b6; white-space: pre-wrap; }
+  .empty { color: var(--faint); font-size: 12.5px; }
+
+  /* editor theme */
+  .cm-s-gam.CodeMirror { background: #111217; color: #e3ddd0; }
+  .cm-s-gam .CodeMirror-gutters { background: #111217; border-right: 1px solid #1f2129; }
+  .cm-s-gam .CodeMirror-linenumber { color: #4b4e59; }
+  .cm-s-gam .CodeMirror-cursor { border-left: 2px solid var(--gold); }
+  .cm-s-gam .CodeMirror-selected, .cm-s-gam.CodeMirror-focused .CodeMirror-selected { background: #2b3550; }
+  .cm-s-gam .CodeMirror-activeline-background { background: #16181f; }
+  .cm-s-gam .cm-keyword { color: #c792ea; } .cm-s-gam .cm-def { color: #82aaff; } .cm-s-gam .cm-variable-2, .cm-s-gam .cm-variable-3 { color: #f0c88a; }
+  .cm-s-gam .cm-string { color: #a5d6a7; } .cm-s-gam .cm-number { color: #f78c6c; } .cm-s-gam .cm-comment { color: #5c6170; font-style: italic; }
+  .cm-s-gam .cm-builtin { color: #7fd0ff; } .cm-s-gam .cm-property { color: #c3cbd8; } .cm-s-gam .cm-operator { color: #89ddff; } .cm-s-gam .cm-atom { color: #f78c6c; }
+  .cm-s-gam .CodeMirror-matchingbracket { color: var(--gold) !important; text-decoration: underline; }
+
+  /* ---------- right: the game (same pieces as the companion layout) ---------- */
+  .comp { background: var(--panel); display: flex; flex-direction: column; gap: 12px; padding: 14px; overflow: auto; }
+  .top { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; }
+  .portrait { width: 48px; height: 48px; border-radius: 9px; border: 1px solid var(--line-2); background: radial-gradient(circle at 50% 35%, #2b2f3d, #15161c); image-rendering: pixelated; }
+  .top .nm { font: 600 15px/1.1 var(--font); }
+  .top .nm small { display: block; font: 500 11.5px var(--ui); color: var(--dim); margin-top: 2px; }
+  .top .nm b { color: var(--gold); }
+  .top .purse { text-align: right; }
+  .top .purse b { display: block; font: 700 16px/1.1 var(--font); color: var(--gold); font-variant-numeric: tabular-nums; }
+  .top .purse b::after { content: ' gold'; font: 500 11px var(--ui); color: var(--dim); }
+  .xpline { display: grid; gap: 4px; }
+  .xpline .lbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .xpline .bar { height: 8px; }
+  .view { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--line-2); }
+  canvas#battle { width: 100%; height: auto; }
+  .view .zonebar { position: absolute; left: 8px; top: 7px; display: grid; gap: 4px; pointer-events: none; }
+  .view .zonename { font-size: 12.5px; } .view .zonename small { font-size: 9px; margin-bottom: 1px; }
+  .view .waves i { width: 9px; height: 4px; } .view .waves i.boss { width: 13px; }
+  .view .toast { top: auto; bottom: 8px; font-size: 11px; padding: 5px 9px; white-space: normal; width: max-content; max-width: 88%; text-align: center; }
+  .view .levelup div { font-size: 26px; } .view .levelup div small { font-size: 10px; margin-top: 4px; }
+  .view .down { min-width: 0; width: 86%; padding: 9px 12px; top: 50%; }
+  .view .down .t { font-size: 18px; } .view .down .m { font-size: 11px; margin: 2px 0 4px; } .view .down .r { font-size: 11px; }
+  .status { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 11.5px; color: var(--dim); }
+  .status b { color: var(--text); font-weight: 600; }
+  .status .bar { height: 7px; margin-top: 4px; }
+  .status .mon { text-align: right; }
+  .status .mon .bar > i { background: linear-gradient(90deg, #a8322c, var(--hp)); transition: width .2s; }
+  .reward-pop { border-radius: 10px; padding: 0 12px; max-height: 0; overflow: hidden; opacity: 0; transition: .35s cubic-bezier(.2,.8,.2,1);
+                background: linear-gradient(90deg, #12324a, #1a2a3e); border: 1px solid #7fd0ff00; display: flex; gap: 10px; align-items: center; }
+  .reward-pop.show { max-height: 80px; opacity: 1; padding: 10px 12px; border-color: #7fd0ff55; }
+  .reward-pop img { width: 28px; height: 28px; flex: none; }
+  .reward-pop .big { font: 700 17px/1.1 var(--font); color: var(--xp); }
+  .reward-pop .sm { font-size: 11.5px; color: var(--dim); }
+  .reward-pop .sm b { color: var(--gold); font-weight: 600; }
+  .sec { display: grid; gap: 8px; }
+  .comp .skillgrid { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+  .comp .skill { grid-template-columns: 1fr; justify-items: center; padding: 6px 2px 4px; gap: 3px; }
+  .comp .skill .ic { grid-row: auto; width: 28px; height: 28px; } .comp .skill .ic img { width: 18px; height: 18px; }
+  .comp .skill .n { font-size: 0; } .comp .skill .n em { font-size: 12px; margin: 0; } .comp .skill .p { display: none; }
+  .comp .feed { max-height: 130px; font-size: 11.5px; }
+  .revive { display: none; border: 1px solid var(--hp); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; background: #2a1414; }
+  .urgent .revive { display: block; }
+  .revive b { color: #ff8a80; }
+  .switch { font-size: 11px; color: var(--faint); margin-top: auto; } .switch a { color: var(--dim); }
+</style>
+</head>
+<body>
+<section class="ide">
+  <div class="topbar">
+    <div class="tabs" id="tabs"></div>
+    <select id="lang" aria-label="Language"><option value="js">JavaScript</option><option value="py">Python</option></select>
+    <span class="pystat" id="pystat"></span>
+  </div>
+  <div class="split">
+    <article class="prob" id="prob"></article>
+    <div class="work">
+      <div class="editor" id="editor"></div>
+      <div class="actions">
+        <button class="btn" id="runBtn" title="Ctrl/⌘ + Enter">Run examples</button>
+        <button class="btn primary" id="submitBtn" title="Ctrl/⌘ + Shift + Enter">Submit</button>
+        <span class="sp">Run checks the examples. Submit runs the hidden tests too and earns XP the first time.</span>
+        <button class="btn link" id="resetBtn">Reset code</button>
+      </div>
+      <div class="results" id="results"><p class="empty">Write your solution, then press Run or Submit.</p></div>
+    </div>
+  </div>
+</section>
+
+<aside class="comp" id="comp">
+  <div class="top">
+    <canvas class="portrait" id="portrait" width="64" height="64"></canvas>
+    <div class="nm">Adventurer<small><b>Lv <span id="lvl">1</span></b> · Code Knight · <span id="power">12</span> power</small></div>
+    <div class="purse"><b id="gold">0</b><em class="unb" id="unbanked">none unbanked</em></div>
+  </div>
+  <div class="xpline"><div class="lbl"><span>XP</span><span><span id="xp">0</span> / <span id="xpNext">100</span></span></div><div class="bar xp"><i id="xpBar"></i></div></div>
+  <div class="view">
+    <canvas id="battle" width="720" height="400"></canvas>
+    <div class="zonebar"><div class="zonename"><small id="zoneLabel">Zone 1</small><span id="zoneTitle">Whispering Ruins</span></div><div class="waves" id="waves"></div></div>
+    <div class="toast" id="toast"></div>
+    <div class="levelup" id="levelup"><div>LEVEL UP<small id="lvlMsg"></small></div></div>
+    <div class="down" id="down"><span class="t">Defeated</span><span class="m" id="downMsg"></span><span class="r">Back in <span id="downT">6</span>s · <b>solve</b> to revive now</span></div>
+  </div>
+  <div class="status">
+    <div><b>You</b> · <span id="hp">100</span>/<span id="hpMax">100</span> HP<div class="bar hp"><i id="hpBar"></i></div></div>
+    <div class="mon"><b id="monName">…</b> · <span id="monHp"></span><div class="bar"><i id="monBar"></i></div></div>
+  </div>
+  <div class="revive"><b>You were defeated.</b> Pass a problem you haven't solved yet to revive at full strength.</div>
+  <div class="reward-pop" id="pop"><img id="popIcon" src="assets/icons/upgrade.svg" alt=""><div><div class="big" id="popBig"></div><div class="sm" id="popSm"></div></div></div>
+  <div class="sec"><span class="eyebrow">Skills</span><div class="skillgrid" id="skills"></div></div>
+  <div class="sec"><span class="eyebrow">Recent</span><ul class="feed" id="feed"></ul></div>
+  <div class="switch">Bonus coding problems · solving one gives bonus XP · <a href="index.html">Back to studying</a></div>
+</aside>
+
+<script src="vendor/codemirror/codemirror.js"></script>
+<script src="vendor/codemirror/mode/javascript.js"></script>
+<script src="vendor/codemirror/mode/python.js"></script>
+<script src="vendor/codemirror/addon/matchbrackets.js"></script>
+<script src="vendor/codemirror/addon/closebrackets.js"></script>
+<script>window.GAME_OPTS = { canvasLabels: false, textScale: 2 };</script>
+<script src="game.js"></script>
+<script src="problems.js"></script>
+<script src="runner.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LANG_NAME = { js: 'JavaScript', py: 'Python' };
+const state = { pi: 0, lang: localStorage.getItem('lang') || 'js', solved: new Set(JSON.parse(localStorage.getItem('gamify:solved') || '[]')), running: false };
+
+// ---------- editor ----------
+const cm = CodeMirror(el('editor'), {
+  theme: 'gam', lineNumbers: true, matchBrackets: true, autoCloseBrackets: true, indentUnit: 4, tabSize: 4,
+  extraKeys: { 'Ctrl-Enter': () => go(false), 'Cmd-Enter': () => go(false), 'Shift-Ctrl-Enter': () => go(true), 'Shift-Cmd-Enter': () => go(true),
+               Tab: c => c.somethingSelected() ? c.indentSelection('add') : c.replaceSelection(' '.repeat(c.getOption('indentUnit'))) },
+});
+const draftKey = () => `draft:${PROBLEMS[state.pi].id}:${state.lang}`;
+function loadEditor() {
+  const p = PROBLEMS[state.pi];
+  cm.setOption('mode', state.lang === 'js' ? 'javascript' : 'python');
+  cm.setOption('indentUnit', state.lang === 'js' ? 2 : 4);
+  cm.setValue(localStorage.getItem(draftKey()) ?? p.starter[state.lang]);
+  cm.clearHistory();
+  cm.setCursor({ line: 1, ch: (cm.getLine(1) || '').length });   // inside the function body
+}
+cm.on('change', () => localStorage.setItem(draftKey(), cm.getValue()));
+
+// ---------- problem view ----------
+const fmtVal = v => { const s = JSON.stringify(v); return s.length > 160 ? s.slice(0, 150) + ` … (${Array.isArray(v) ? v.length + ' items' : s.length + ' chars'})` : s; };
+const fmtArgs = (p, args) => p.params.map((n, i) => `${n} = ${fmtVal(args[i])}`).join(', ');
+function renderTabs() {
+  el('tabs').innerHTML = PROBLEMS.map((p, i) => `<button class="tab ${i === state.pi ? 'on' : ''}" data-i="${i}"><span class="dot ${p.diff}"></span>${p.title}${state.solved.has(p.id) ? ' <span class="ok">✓</span>' : ''}</button>`).join('');
+}
+function renderProblem() {
+  const p = PROBLEMS[state.pi], [skName, skIcon] = GAME.TOPICS[p.topic];
+  el('prob').innerHTML = `<h1>${p.title}</h1>
+    <div class="meta"><span class="diff ${p.diff}">${p.diff}</span><span class="pill"><img src="assets/icons/${skIcon}.svg" alt="">${skName}</span>
+      <span class="reward">+${XP_REWARD[p.diff]} XP</span>${state.solved.has(p.id) ? '<span style="color:var(--easy)">Solved ✓</span>' : ''}</div>
+    ${p.statement}
+    ${p.tests.slice(0, p.examples).map((t, i) => `<h3>Example ${i + 1}</h3><div class="ex mono"><div><span class="k">Input:</span> ${esc(fmtArgs(p, t.args))}</div><div><span class="k">Output:</span> ${esc(fmtVal(t.expected))}</div></div>`).join('')}
+    <h3>Constraints</h3><ul>${p.constraints.map(c => `<li>${c}</li>`).join('')}</ul>
+    <button class="hintbtn" id="hintBtn">Show a hint</button><div class="hint" id="hint" hidden>${p.hint}</div>`;
+  el('hintBtn').onclick = () => { el('hint').hidden = !el('hint').hidden; el('hintBtn').textContent = el('hint').hidden ? 'Show a hint' : 'Hide hint'; };
+}
+el('tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b || state.running) return; state.pi = +b.dataset.i; renderTabs(); renderProblem(); loadEditor(); el('results').innerHTML = '<p class="empty">Write your solution, then press Run or Submit.</p>'; });
+el('lang').value = state.lang;
+el('lang').onchange = () => { state.lang = el('lang').value; localStorage.setItem('lang', state.lang); loadEditor(); if (state.lang === 'py') runner.pyReady || runner.startPy(); };
+el('resetBtn').onclick = () => { if (confirm('Replace your code with the starter code?')) { localStorage.removeItem(draftKey()); loadEditor(); } };
+
+// ---------- running ----------
+const runner = new Runner((status, err) => {
+  const s = el('pystat');
+  s.className = 'pystat ' + status;
+  s.textContent = status === 'ready' ? 'Python ready' : status === 'loading' ? 'Loading Python…' : 'Python failed to load: ' + err;
+});
+runner.startPy();   // warm it up in the background; JavaScript needs no loading
+
+const same = (gotJson, expected) => { let g = gotJson; try { g = JSON.stringify(JSON.parse(gotJson)); } catch {} return g === JSON.stringify(expected); };
+const show = gotJson => { try { return fmtVal(JSON.parse(gotJson)); } catch { return gotJson; } };
+
+async function go(submit) {
+  if (state.running) return;
+  const p = PROBLEMS[state.pi], tests = submit ? p.tests : p.tests.slice(0, p.examples);
+  state.running = true; el('runBtn').disabled = el('submitBtn').disabled = true;
+  const results = new Array(tests.length).fill(null), logs = [];
+  const waiting = state.lang === 'py' && !runner.pyReady;
+  el('results').innerHTML = `<div class="verdict wait">${waiting ? 'Waiting for Python to load…' : 'Running…'}</div>`;
+  const out = await runner.run(state.lang, cm.getValue(), p.fn[state.lang], tests.map(t => t.args), {
+    onTest: m => results[m.i] = m,
+    onLog: t => logs.length < 200 && logs.push(t),
+  });
+  state.running = false; el('runBtn').disabled = el('submitBtn').disabled = false;
+  report(p, tests, results, logs, out, submit);
+}
+function report(p, tests, results, logs, out, submit) {
+  const checked = tests.map((t, i) => { const r = results[i]; return !r ? 'skip' : r.ok && same(r.got, t.expected) ? 'pass' : 'fail'; });
+  const passed = checked.filter(c => c === 'pass').length, firstFail = checked.findIndex(c => c !== 'pass');
+  const allPass = passed === tests.length && !out.fatal && !out.timedOut;
+  let verdict, cls, sub = '';
+  if (out.fatal) { verdict = 'Error'; cls = 'bad'; sub = 'Your code didn\'t run. Fix the error below and try again.'; }
+  else if (out.timedOut) { verdict = 'Time limit exceeded'; cls = 'bad'; sub = `Stopped after ${out.limit / 1000}s with ${passed} of ${tests.length} tests passed. Look for an infinite loop or a slow approach.`; }
+  else if (allPass && submit) {
+    verdict = 'Accepted'; cls = 'good';
+    if (!state.solved.has(p.id)) {
+      state.solved.add(p.id); localStorage.setItem('gamify:solved', JSON.stringify([...state.solved]));
+      GAME.solve({ title: p.title, diff: p.diff, topic: p.topic }); GAME.save();
+      sub = `All ${tests.length} tests passed · <b>+${XP_REWARD[p.diff]} XP</b> and a power strike`;
+      renderTabs(); renderProblem();
+    } else sub = `All ${tests.length} tests passed · already solved, so no XP this time`;
+  }
+  else if (allPass) { verdict = 'Examples pass'; cls = 'good'; sub = 'Now press Submit to run the hidden tests.'; }
+  else {
+    const crashed = firstFail !== -1 && results[firstFail] && !results[firstFail].ok;
+    verdict = crashed ? 'Runtime error' : 'Wrong answer'; cls = 'bad'; sub = `${passed} of ${tests.length} tests passed`;
+  }
+
+  const chips = tests.map((t, i) => `<span class="chip ${checked[i]}">${i < p.examples ? 'Example ' + (i + 1) : 'Test ' + (i + 1)}${checked[i] === 'pass' ? ' ✓' : checked[i] === 'fail' ? ' ✗' : ''}</span>`).join('');
+  let detail = '';
+  if (out.fatal) detail = `<div class="case"><span class="k">Error</span><span class="v bad mono">${esc(out.fatal)}</span></div>`;
+  else if (firstFail !== -1 && checked[firstFail] === 'fail') {
+    const t = tests[firstFail], r = results[firstFail];
+    detail = `<div class="case"><span class="k">${firstFail < p.examples ? 'Example ' + (firstFail + 1) : 'Hidden test ' + (firstFail + 1)}</span><span class="v mono">${esc(fmtArgs(p, t.args))}</span>
+      <span class="k">Expected</span><span class="v mono">${esc(fmtVal(t.expected))}</span>
+      ${r.ok ? `<span class="k">Your output</span><span class="v bad mono">${esc(show(r.got))}</span>` : `<span class="k">Error</span><span class="v bad mono">${esc(r.error)}</span>`}</div>`;
+  }
+  const logHtml = logs.length ? `<div class="logs"><span class="eyebrow">Output</span><pre>${esc(logs.join('\n'))}</pre></div>` : '';
+  el('results').innerHTML = `<div class="verdict ${cls}">${verdict}</div><div class="vsub">${sub}</div>${out.fatal ? '' : `<div class="chips">${chips}</div>`}${detail}${logHtml}`;
+}
+el('runBtn').onclick = () => go(false);
+el('submitBtn').onclick = () => go(true);
+
+// ---------- game side panel ----------
+setInterval(() => {
+  const m = GAME.mon; if (!m) return;
+  const alive = !m.dead;
+  el('monName').textContent = alive ? m.name + (m.boss ? ' (boss)' : '') : GAME.down ? 'Resting' : 'Next foe…';
+  el('monHp').textContent = alive ? `${m.hp} HP` : '';
+  el('monBar').style.width = alive ? (100 * m.hp / m.maxHp) + '%' : '0%';
+}, 120);
+let popT;
+document.addEventListener('game:solve', e => {
+  const d = e.detail;
+  el('popIcon').src = `assets/icons/${GAME.TOPICS[d.quest.topic][1]}.svg`;
+  el('popBig').textContent = `+${d.gain} XP · power strike!`;
+  el('popSm').innerHTML = d.leveled ? `<b>Level ${d.level}!</b> New stat points to spend` : 'Bonus XP for solving';
+  el('pop').classList.add('show'); clearTimeout(popT); popT = setTimeout(() => el('pop').classList.remove('show'), 3500);
+});
+document.addEventListener('game:down', () => el('comp').classList.add('urgent'));
+document.addEventListener('game:up', () => el('comp').classList.remove('urgent'));
+
+renderTabs(); renderProblem(); loadEditor();
+</script>
+</body>
+</html>
