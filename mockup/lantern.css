@@ -26,10 +26,6 @@ code { background: #0d0e13; border: 1px solid var(--line); border-radius: 4px; p
 .top nav a:hover { color: var(--text); } .top nav a.on { color: var(--text); border-bottom-color: var(--gold); }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
 .hdr-gold { font: 700 16px var(--font); color: var(--gold); white-space: nowrap; } .hdr-gold b { font-variant-numeric: tabular-nums; }
-.menu { position: relative; } .menu summary { list-style: none; cursor: pointer; color: var(--dim); font-size: 20px; padding: 0 6px; border-radius: 8px; }
-.menu summary::-webkit-details-marker { display: none; } .menu summary:hover { color: var(--text); background: var(--panel-2); }
-.menu > div { position: absolute; right: 0; top: 32px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px; display: grid; min-width: 170px; box-shadow: 0 12px 30px #0009; }
-.menu > div a { color: var(--text); text-decoration: none; padding: 8px 10px; border-radius: 7px; font-size: 13.5px; } .menu > div a:hover { background: var(--panel-2); }
 main { max-width: 1320px; margin: 0 auto; padding: 24px 32px 48px; }
 .view { display: flex; flex-direction: column; gap: 20px; }
 footer { max-width: 1320px; margin: 0 auto; padding: 0 32px 30px; font-size: 11.5px; color: var(--faint); } footer a { color: var(--dim); }

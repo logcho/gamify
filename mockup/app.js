@@ -30,7 +30,7 @@
     if (prevView === 'inventory' && view !== 'inventory') G.clearFresh();
     prevView = view;
     document.querySelectorAll('.view').forEach(v => v.hidden = v.dataset.view !== view);
-    document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (view === 'groups' ? 'board' : view)));
+    document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + view));
     render();
     scrollTo(0, 0);
   }
@@ -90,7 +90,6 @@
   el('awayYes').onclick = () => G.answerAway(true);
   el('awayNo').onclick = () => G.answerAway(false);
   el('summaryOk').onclick = () => el('summary').classList.remove('show');
-  el('resetLink').onclick = e => { e.preventDefault(); G.resetProgress(); };
   setInterval(() => { if (view === 'study') renderTimer(); }, 250);
 
   // ---------- hero ----------

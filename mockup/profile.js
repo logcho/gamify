@@ -22,6 +22,11 @@
     return i < 0 ? null : [ord(i + 1), g.name];
   }
 
+  // Wipes the hero in this browser (level, gold, gear, local history). Hours already saved to an account stay on the boards.
+  const startOver = signedIn => `<div class="panel${signedIn ? '' : ' narrow'}"><h2>Start over</h2>
+    <span class="dim small" style="line-height:1.55">Wipe your level, gold, gear and study history in this browser and begin with a new hero.${signedIn ? ' Hours already saved to your account stay on the boards.' : ''}</span>
+    <button class="btn danger-line" data-pact="startover">Start over</button></div>`;
+
   function render() {
     const root = $('profileView'); if (!root) return;
     const lb = L(), auth = lb && lb.auth;
@@ -37,7 +42,7 @@
     if (!lb || !lb.configured || !auth) {
       root.innerHTML = head + flash + `<div class="panel empty-note"><h2>You're playing without an account</h2>
         <p>Your hero is saved in this browser. Make an account to show up on the boards, join groups and duel friends.</p>
-        <button class="btn go" data-act="showLogin">Sign up or log in</button></div>`;
+        <button class="btn go" data-act="showLogin">Sign up or log in</button></div>` + startOver(false);
       return;
     }
 
@@ -80,6 +85,7 @@
           </div>
           <div class="panel you"><span class="kicker">Playing on another device?</span>
             <span class="small" style="color:#c9c2b4;line-height:1.55">Sign in there with the same email. Your hours add up across devices; each browser keeps its own hero.</span></div>
+          ${startOver(true)}
         </aside>
       </div>`;
   }
@@ -96,6 +102,7 @@
   });
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-pact]'); if (!a) return;
+    if (a.dataset.pact === 'startover') G.resetProgress();
     if (a.dataset.pact === 'reset') { const lb = L(); run(() => lb.sendReset(lb.auth.user.email), `Reset link sent to ${lb.auth.user.email}. Open it on this device.`); }
   });
   addEventListener('hashchange', () => { if (location.hash !== '#profile') { msg = ''; err = ''; } });
