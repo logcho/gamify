@@ -205,7 +205,7 @@
         return `<div class="drow"><b class="${col}" style="width:22px">${res}</b><span class="stack-xs grow"><span><b>${esc(d.rival_name)}</b> <span class="dim">· ${dayLabel(d.day)}</span></span>
           ${d.state === 'done' ? `<small class="dim">${dur(d.my_seconds)} to ${dur(d.rival_seconds)}</small>` : ''}</span><b class="${col} small">${esc(prize)}</b></div>`;
       }).join('') : '<span class="note">No duels yet.</span>'}</div>
-      <p class="note">Stakes are held until the duel ends at midnight (results are final an hour later). A tie hands them back. Only time with the study timer running counts, up to 12 hours a day. Stakes come from, and go back to, this browser.</p>
+      <p class="note">Stakes are held until the duel ends at midnight (results are final an hour later). A tie hands them back. Only time with the study timer running counts, up to 12 hours a day. Stakes come from, and go back to, your hero's gold and bag.</p>
     </aside>`;
 
     root.innerHTML = head + record + `${msg ? `<p class="msg ok">${msg}</p>` : ''}${err ? `<p class="msg err">${esc(err)}</p>` : ''}`

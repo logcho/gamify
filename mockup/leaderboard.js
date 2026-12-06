@@ -141,6 +141,7 @@
   async function logout() {
     if (GAME.S.session) GAME.stopStudy();
     try { await push(true); } catch {}
+    try { if (window.CLOUD) await window.CLOUD.flush(); } catch {}
     saveAuth(null); rows = []; groups = []; detail = {}; status = ''; note = ''; render();
   }
 
@@ -230,7 +231,7 @@
     const up = authMode === 'signup';
     box.innerHTML = `<div class="seg two"><button class="${up ? 'on' : ''}" data-mode="signup" type="button">Sign up</button><button class="${up ? '' : 'on'}" data-mode="login" type="button">Log in</button></div>
       <div class="auth-head"><h2>${up ? 'Create your hero' : 'Welcome back'}</h2>
-        <p>${up ? 'Takes a minute. Your name, level and hours go on the board; your game stays in this browser.' : 'Log in to see your groups and the board.'}</p></div>
+        <p>${up ? 'Takes a minute. Your name, level and hours go on the board; your hero is saved to your account so it follows you to any device.' : 'Log in to see your groups and the board.'}</p></div>
       ${pendingJoin ? `<p class="invite-note">You've been invited to a group (code <b>${esc(pendingJoin)}</b>). ${up ? 'Sign up' : 'Log in'} to join it.</p>` : ''}
       <form id="authForm" class="stack">
         ${up ? '<label class="field">Hero name<input name="nick" maxlength="24" required autocomplete="nickname"><small>Shown on the leaderboard</small></label>' : ''}

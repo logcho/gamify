@@ -732,6 +732,7 @@ function solve(q) {
 
 // ---------- save ----------
 // Progress lives in this browser's localStorage and saves itself every few seconds and when the tab is hidden.
+// cloudsave.js copies it to the player's account so it follows them across devices.
 const SAVE_KEY = 'gamify:save:v2';
 let loaded = false, resetting = false;
 function loadSave() {
@@ -755,8 +756,14 @@ function loadSave() {
   } catch { return false; }
 }
 function save() { if (resetting) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, savedAt: Date.now() })); } catch {} }
+// Swap in a save from elsewhere (the cloud save) and restart the page with it.
+function adoptSave(d) {
+  resetting = true;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch {}
+  location.reload();
+}
 function resetProgress() {
-  if (!confirm('Start over? This wipes your level, gold, stats and study history in this browser.')) return;
+  if (!confirm('Start over? This wipes your hero\'s level, gold, gear, stats and study history.')) return;
   resetting = true;   // stop the autosave from writing the old state back while the page unloads
   localStorage.removeItem(SAVE_KEY); localStorage.removeItem('gamify:solved');
   location.reload();
@@ -768,7 +775,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 window.GAME = {
   S, RULES, STATS, perk, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
-  startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress,
+  startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
   shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, lookUnlocked, markWeekWon, clearFresh,
   bagFree, slotOpen, countInBag, outfitOf, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },

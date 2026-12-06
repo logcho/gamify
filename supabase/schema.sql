@@ -401,6 +401,41 @@ language sql stable security definer set search_path = public as $$
   order by r.st in ('pending', 'active') desc, r.ends_at desc;
 $$;
 
+-- Cloud save: each player's hero (gold, gear, level, stats...) as the game's own save object, so it follows
+-- the account across devices. Only reachable through hero_get / hero_put, for your own row.
+create table if not exists heroes (
+  user_id uuid primary key references auth.users on delete cascade,
+  save jsonb not null check (octet_length(save::text) < 262144),
+  saved_at bigint not null,          -- the saving browser's clock, ms; the version number for hero_put
+  updated_at timestamptz not null default now()
+);
+alter table heroes enable row level security;   -- no policies: the functions below are the only way in
+
+create or replace function hero_get()
+returns table (save jsonb, saved_at bigint)
+language sql stable security definer set search_path = public as $$
+  select h.save, h.saved_at from heroes h where h.user_id = auth.uid();
+$$;
+
+-- Saves only if the row is still the version this browser last saw (base), so an older device can't
+-- overwrite a newer one. base null means "I've never seen a cloud save": works only while there is none.
+-- Returns the saved_at now stored; if it isn't the one sent, the save was refused and the caller should reload.
+create or replace function hero_put(data jsonb, at bigint, base bigint default null)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare cur bigint;
+begin
+  if auth.uid() is null then raise exception 'Please log in again.'; end if;
+  select h.saved_at into cur from heroes h where h.user_id = auth.uid() for update;
+  if not found then
+    if base is not null then return null; end if;
+    insert into heroes (user_id, save, saved_at) values (auth.uid(), data, at);
+    return at;
+  end if;
+  if base is distinct from cur then return cur; end if;
+  update heroes set save = data, saved_at = at, updated_at = now() where user_id = auth.uid();
+  return at;
+end $$;
+
 -- Who may run what.
 do $$
 declare f text;
@@ -410,7 +445,7 @@ begin
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
     'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',
-    'public.duel_cancel(uuid)', 'public.duels_mine()']
+    'public.duel_cancel(uuid)', 'public.duels_mine()', 'public.hero_get()', 'public.hero_put(jsonb, bigint, bigint)']
   loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

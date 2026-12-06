@@ -24,7 +24,7 @@
 
   // Wipes the hero in this browser (level, gold, gear, local history). Hours already saved to an account stay on the boards.
   const startOver = signedIn => `<div class="panel${signedIn ? '' : ' narrow'}"><h2>Start over</h2>
-    <span class="dim small" style="line-height:1.55">Wipe your level, gold, gear and study history in this browser and begin with a new hero.${signedIn ? ' Hours already saved to your account stay on the boards.' : ''}</span>
+    <span class="dim small" style="line-height:1.55">${signedIn ? 'Wipe your hero\'s level, gold, gear and study history on every device you sign in on, and begin with a new hero. Hours already on the boards stay there.' : 'Wipe your level, gold, gear and study history in this browser and begin with a new hero.'}</span>
     <button class="btn danger-line" data-pact="startover">Start over</button></div>`;
 
   function render() {
@@ -41,7 +41,7 @@
     }
     if (!lb || !lb.configured || !auth) {
       root.innerHTML = head + flash + `<div class="panel empty-note"><h2>You're playing without an account</h2>
-        <p>Your hero is saved in this browser. Make an account to show up on the boards, join groups and duel friends.</p>
+        <p>Your hero is saved in this browser. Make an account to keep it safe on any device, show up on the boards, join groups and duel friends.</p>
         <button class="btn go" data-act="showLogin">Sign up or log in</button></div>` + startOver(false);
       return;
     }
@@ -79,12 +79,12 @@
         <aside class="side">
           <div class="panel">
             <h2>Sign out</h2>
-            <span class="dim small" style="line-height:1.55">Your hours are already saved to your account. Your hero, gold and gear stay in this browser, so sign back in here to pick up where you left off.</span>
+            <span class="dim small" style="line-height:1.55">Your hours and your hero are saved to your account, so you can sign back in on any device and pick up where you left off.</span>
             <button class="btn danger-line" data-act="logout"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>Sign out</button>
             ${G.studying() || S.session ? '<span class="note">Your current session finishes and is saved first.</span>' : ''}
           </div>
           <div class="panel you"><span class="kicker">Playing on another device?</span>
-            <span class="small" style="color:#c9c2b4;line-height:1.55">Sign in there with the same email. Your hours add up across devices; each browser keeps its own hero.</span></div>
+            <span class="small" style="color:#c9c2b4;line-height:1.55">Sign in there with the same email and your hero, gold and gear come with you. Whichever device you played on last wins.</span></div>
           ${startOver(true)}
         </aside>
       </div>`;
