@@ -1,0 +1,3 @@
+# Hoursworn is invite-only for now. Remove these two lines when it's ready to be found in search.
+User-agent: *
+Disallow: /

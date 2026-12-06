@@ -48,3 +48,19 @@ After that, each player opens the game, scrolls down to **Leaderboard**, picks a
 ## Already set up the old version?
 
 Run all of [`supabase/schema.sql`](supabase/schema.sql) again in the SQL Editor. It keeps everyone's data, adds groups, and tightens who can read what. Until players join a group, their board shows only themselves and the Global tab.
+
+## Putting the site online (Vercel)
+
+The game is plain files in `mockup/` with no build step. Supabase does all the server work.
+
+1. Push this repo to GitHub (a private repo is fine).
+2. At vercel.com, sign in with GitHub, choose **Add New → Project** and import the repo.
+   - Set **Root Directory** to `mockup`.
+   - Leave **Framework Preset** as "Other" and the build command empty.
+3. Click **Deploy**. Every later push to `main` goes live by itself; other branches get their own preview link.
+4. Add the domain under **Project → Settings → Domains** (for example `hoursworn.com`).
+5. In Supabase, go to **Authentication → URL Configuration** and set **Site URL** to the site's address.
+
+`mockup/vercel.json` sets caching for the large Python runner files and art, plus basic security headers.
+While Hoursworn is invite-only, `mockup/robots.txt` and a `noindex` header keep it out of search results.
+To open it up later, delete the two lines in `robots.txt` and the `X-Robots-Tag` header in `vercel.json`.
