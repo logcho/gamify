@@ -40,6 +40,8 @@
     const m = Math.round((Date.now() - new Date(iso)) / 60000);
     return m < 60 ? 'Seen just now' : m < 24 * 60 ? `Last seen ${Math.round(m / 60)}h ago` : m < 48 * 60 ? 'Last seen yesterday' : `Last seen ${Math.round(m / 1440)} days ago`;
   };
+  // Someone is studying right now: they've synced a running timer recently (or it's you with the timer on).
+  const isStudying = r => auth && r.user_id === auth.user.id ? GAME.studying() : !!r.studying_since;
   function statusOf(r) {
     if (auth && r.user_id === auth.user.id) return GAME.studying() ? ['You · studying now', '#7ee08f'] : ['You', '#d8b768'];
     if (r.studying_since) return [`Studying now · ${dur((Date.now() - new Date(r.studying_since)) / 1000)}`, '#7ee08f'];
@@ -212,8 +214,8 @@
     const val = r => tab === 'level' ? `Lv ${r.level}` : hours(r[key]);
     const podium = sorted.slice(0, 3);
     const podiumHtml = podium.length ? [1, 0, 2].filter(i => podium[i]).map(i => { const p = podium[i]; return `<div class="pod">
-        ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2 })}
-        <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>Level ${p.level}</small></div>
+        ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2, fight: isStudying(p) })}
+        <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>${isStudying(p) ? '<i class="live">Studying now</i> · ' : ''}Level ${p.level}</small></div>
         <div class="pod-step" style="height:${[110, 78, 56][i]}px;border-color:${RANK[i]}"><span style="color:${RANK[i]}">${i + 1}</span></div></div>`; }).join('') : '';
     const myIdx = sorted.findIndex(r => r.user_id === me);
     let you = '';

@@ -327,3 +327,4 @@ canvas#battle { width: 100%; height: auto; }
 /* outfit perks */
 .look small.perk, .lookcard .body small.perk { color: var(--good, #7ee08f); min-height: 0; font-weight: 600; }
 .look.locked small.perk { opacity: .85; }
+.pod-name .live { font-style: normal; color: #7ee08f; font-weight: 600; }
