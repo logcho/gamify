@@ -49,6 +49,8 @@ After that, each player opens the game, scrolls down to **Leaderboard**, picks a
 
 Run all of [`supabase/schema.sql`](supabase/schema.sql) again in the SQL Editor. It keeps everyone's data, adds groups, and tightens who can read what. Until players join a group, their board shows only themselves and the Global tab.
 
+Run it again after any update to this file too. The latest version adds each player's outfit (shown on the podium), "studying now" (shown only while the player's game has checked in during the last 5 minutes), hours today, and the Highest level tab. The page needs this version: an older database makes the leaderboard show an error.
+
 ## Putting the site online (Vercel)
 
 The game is plain files in `mockup/` with no build step. Supabase does all the server work.

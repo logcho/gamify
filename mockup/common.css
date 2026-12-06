@@ -1,10 +1,11 @@
-/* Components shared by every layout: bars, quest cards, skills, log, toast, level-up and defeat overlays. */
+/* Components shared by every page: colors and fonts (Lantern), bars, quest cards, skills, log, toast, level-up and defeat overlays. */
 :root {
-  --bg: #0f1014; --panel: #17181f; --panel-2: #1e2029; --line: #2c2e3a; --line-2: #3a3d4c;
-  --text: #ece7dc; --dim: #a39e93; --faint: #6f6b64;
+  --bg: #0d0e13; --panel: #16171e; --panel-2: #1e2029; --line: #262833; --line-2: #3a3d4c;
+  --text: #ece7dc; --dim: #a39e93; --faint: #8f8a80;
   --gold: #e8c26a; --xp: #7fd0ff; --hp: #e5534b; --heal: #5ec27a; --easy: #5ec27a; --med: #e8b44a; --hard: #e5534b;
-  --font: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: Cinzel, "Iowan Old Style", Georgia, serif;   /* headings and numbers */
+  --logo: "Cinzel Decorative", Cinzel, Georgia, serif;
+  --ui: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--ui); }

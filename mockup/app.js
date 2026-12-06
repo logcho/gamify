@@ -1,0 +1,372 @@
+// The main page (index.html): routes between screens by the address's #hash, and draws the Study, Hero,
+// Inventory, Shop and History screens plus the session-finished pop-up. The battle itself is game.js;
+// the Login, Leaderboard and Groups screens are leaderboard.js.
+(() => {
+  const el = id => document.getElementById(id);
+  const I = ITEMS, G = GAME, S = GAME.S;
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const num = n => Math.floor(n).toLocaleString();
+  const clockFmt = sec => { sec = Math.floor(sec); return `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`; };
+  const pct = x => Math.round(x * 100) + '%';
+  const slotName = id => (I.SLOTS.find(s => s.id === id) || {}).name || id;
+  const heroName = () => (window.LEADERBOARD && LEADERBOARD.auth && LEADERBOARD.auth.name) || 'Adventurer';
+  const ibox = (it, size = 56, extra = '') => it
+    ? `<span class="ibox r-${it.rarity || 'Common'} ${extra}" style="--s:${size}px"><img src="${I.icon(it.icon)}" alt=""></span>`
+    : `<span class="ibox empty ${extra}" style="--s:${size}px"></span>`;
+  const toast = (html, ms = 2600) => { const t = el('toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); };
+  const STAT_NOW = { str: v => v ? `+${v * 3} damage` : 'Nothing yet', vit: v => v ? `+${v * 20} HP` : 'Nothing yet', agi: v => v ? `+${v * 5}% speed` : 'Nothing yet', luk: v => v ? `+${v * 2}% crit, +${v * 5}% gold` : 'Nothing yet' };
+  const STAT_EFFECT = { str: '+3 damage per point', vit: '+20 max HP per point', agi: '+5% attack speed per point', luk: '+2% crit and +5% gold per point' };
+
+  // ---------- routing ----------
+  const VIEWS = ['study', 'hero', 'inventory', 'shop', 'board', 'groups', 'history'];
+  let view = 'study';
+  function route() {
+    const login = window.LEADERBOARD && LEADERBOARD.needsLogin;
+    el('loginScreen').hidden = !login; el('app').hidden = login;
+    if (login) { el('loginHero').innerHTML = heroSprite('wanderer', { w: 648, h: 470, size: 4, ground: 0 }); return; }
+    const h = location.hash.slice(1);
+    view = VIEWS.includes(h) ? h : 'study';
+    if (view === 'inventory' && prevView !== 'inventory') selected = null;
+    if (prevView === 'inventory' && view !== 'inventory') G.clearFresh();
+    prevView = view;
+    document.querySelectorAll('.view').forEach(v => v.hidden = v.dataset.view !== view);
+    document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + (view === 'groups' ? 'board' : view)));
+    render();
+    scrollTo(0, 0);
+  }
+  let prevView = '';
+  addEventListener('hashchange', route);
+  document.addEventListener('lb:auth', () => { if (LEADERBOARD.auth && location.hash !== '#groups') location.hash = '#study'; route(); });
+
+  function render() {
+    el('hdrGold').textContent = num(S.gold);
+    el('heroName').textContent = heroName();
+    ({ study: renderStudy, hero: renderHero, inventory: renderInventory, shop: renderShop, history: renderHistory }[view] || (() => {}))();
+  }
+  document.addEventListener('game:change', render);
+  document.addEventListener('game:level', render);
+
+  // ---------- study ----------
+  function renderTimer() {
+    const s = S.session, on = G.studying();
+    el('clock').textContent = clockFmt(s ? s.sec : 0);
+    el('clock').classList.toggle('on', on);
+    el('tstate').classList.toggle('on', on);
+    el('tstateText').textContent = on ? 'Studying' : s ? 'Paused' : 'Not studying';
+    el('startBtn').textContent = s && !on ? 'Resume' : 'Start';
+    el('startBtn').disabled = on || !!G.awaitingAway;
+    el('pauseBtn').disabled = !on;
+    el('stopBtn').disabled = !s;
+    if (document.activeElement !== el('label') && s && s.label) el('label').value = s.label;
+    el('rest').classList.toggle('hide', on || !!G.awaitingAway);
+    el('restStart').textContent = s ? 'Resume studying' : 'Start studying';
+    el('pill').classList.toggle('off', !on);
+    el('pillText').textContent = s && s.label ? `Studying ${s.label}` : 'Studying';
+    el('pillClock').textContent = clockFmt(s ? s.sec : 0);
+    el('today').textContent = G.fmtDur(S.days[G.dayKey()] || 0);
+    el('week').textContent = G.fmtDur(G.weekSec());
+    el('total').textContent = G.fmtDur(S.totalSec);
+    el('ptsBadge').classList.toggle('some', S.points > 0);
+  }
+  function renderStudy() {
+    renderTimer();
+    const notes = [];
+    if (S.sage) notes.push("Sage's Draught: +25% gold until this session ends.");
+    const sw = G.countInBag('secondwind'); if (sw) notes.push(`${sw} Scroll${sw > 1 ? 's' : ''} of Second Wind ready.`);
+    el('buffNote').hidden = !notes.length; el('buffNote').textContent = notes.join(' ');
+  }
+  const start = () => G.startStudy(el('label').value);
+  el('startBtn').onclick = start; el('restStart').onclick = start;
+  el('label').addEventListener('keydown', e => { if (e.key === 'Enter' && !G.studying()) start(); });
+  el('pauseBtn').onclick = () => G.pauseStudy();
+  el('stopBtn').onclick = () => { G.stopStudy(); el('label').value = ''; };
+  el('awayYes').onclick = () => G.answerAway(true);
+  el('awayNo').onclick = () => G.answerAway(false);
+  el('summaryOk').onclick = () => el('summary').classList.remove('show');
+  el('resetLink').onclick = e => { e.preventDefault(); G.resetProgress(); };
+  setInterval(() => { if (view === 'study') renderTimer(); }, 250);
+
+  // ---------- hero ----------
+  function renderHero() {
+    const need = G.xpNeed(S.level), left = need - S.xp, b = G.gearBonus();
+    el('heroBig').innerHTML = heroSprite(S.outfit, { w: 480, h: 440, size: 4, ground: 120, dye: S.dye });
+    el('heroBigName').textContent = heroName(); el('heroBigLvl').textContent = S.level;
+    el('heroXpText').textContent = `XP ${num(S.xp)} / ${num(need)}`;
+    el('heroXpEta').textContent = `About ${G.fmtDur(left / G.RULES.xpPerMin * 60)} of study to level ${S.level + 1}`;
+    el('heroXpBar').style.width = (100 * S.xp / need) + '%';
+    const base = G.power() - b.dmg;
+    const cells = [
+      ['Damage', G.power(), b.dmg ? `${base} + ${b.dmg} from gear` : 'Strength raises this'],
+      ['Max HP', G.maxHp(), b.hp ? `+${b.hp} from gear` : `${S.hp} now`],
+      ['Attack speed', (G.atkSpeed() / 1.25).toFixed(2) + '/s', b.spd ? `+${pct(b.spd)} from gear` : 'Agility raises this'],
+      ['Crit chance', pct(G.crit()), b.crit ? `+${pct(b.crit)} from gear` : 'Luck raises this'],
+      ['Gold bonus', '+' + pct(G.goldMult() - 1), S.sage ? "Includes Sage's Draught" : b.gold ? `+${pct(b.gold)} from gear` : 'Luck raises this'],
+      ['Best stage', `Zone ${G.zoneOf(S.best) + 1} · ${G.waveOf(S.best)}`, 'Boss at wave 10'],
+    ];
+    el('heroDerived').innerHTML = cells.map(([l, v, n]) => `<div class="dcell"><span>${l}</span><b>${v}</b><small>${n}</small></div>`).join('');
+    el('heroPts').textContent = `${S.points} point${S.points === 1 ? '' : 's'} to spend`; el('heroPts').classList.toggle('some', S.points > 0);
+    el('heroStats').innerHTML = G.STATS.map(s => `<div class="hstat"><span class="ic"><img src="assets/icons/${s.icon}.svg" alt=""></span>
+      <div class="stack-xs grow"><b style="font-size:15px">${s.name}</b><span class="dim small">${STAT_EFFECT[s.id]}</span></div>
+      <div class="v"><b>${S.stats[s.id]}</b><small>${STAT_NOW[s.id](S.stats[s.id])}</small></div>
+      <button data-hstat="${s.id}" ${S.points ? '' : 'disabled'} aria-label="Add a point to ${s.name}">+</button></div>`).join('');
+    const spent = Object.values(S.stats).reduce((a, x) => a + x, 0);
+    el('respecText').textContent = spent ? `Changed your mind? Get all ${spent} points back.` : 'Points you spend can be reset later for gold.';
+    el('respecBtn').textContent = `Reset points · ${num(G.respecCost())} gold`; el('respecBtn').disabled = !spent;
+    el('heroGear').innerHTML = I.SLOTS.map(sl => {
+      const it = I.byId[S.gear[sl.id]], open = G.slotOpen(sl.id);
+      return `<button class="gslot ${it ? '' : 'empty'}" data-goslot="${sl.id}"><span class="sl">${sl.name}</span>${ibox(it, 52)}
+        <span class="nm">${it ? esc(it.name) : open ? 'Empty' : `Opens at level ${sl.lv}`}</span><span class="ef">${it ? I.effect(it) : ''}</span></button>`;
+    }).join('');
+    const gearInBag = S.bag.filter(x => I.byId[x.id].kind === 'gear').length, sup = S.bag.filter(x => I.byId[x.id].kind === 'supply').reduce((a, x) => a + x.n, 0);
+    el('heroBagNote').innerHTML = S.bag.length ? `In your bag: <b class="txt">${gearInBag}</b> piece${gearInBag === 1 ? '' : 's'} of gear, <b class="txt">${sup}</b> suppl${sup === 1 ? 'y' : 'ies'}.` : 'Your bag is empty. Gear comes from the shop, bosses and Sealed Chests.';
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-hstat]'); if (b) { G.spendPoint(b.dataset.hstat); return; }
+    const g = e.target.closest('[data-goslot]'); if (g) { selected = { slot: g.dataset.goslot }; location.hash = '#inventory'; }
+  });
+  el('respecBtn').onclick = () => {
+    if (!confirm(`Reset all stat points for ${num(G.respecCost())} gold?`)) return;
+    const r = G.respec(); el('respecMsg').textContent = r.error || '';
+  };
+
+  // ---------- inventory ----------
+  let selected = null, bagTab = 'all';   // selected: { i } a bag slot, or { slot } an equipped slot
+  function renderInventory() {
+    el('invHero').innerHTML = heroSprite(S.outfit, { w: 370, h: 320, size: 2.8, ground: 40, dye: S.dye });
+    el('invOutfit').textContent = G.outfitOf(S.outfit).name;
+    const dye = I.DYES.find(d => d.id === S.dye);
+    el('invEquipped').innerHTML = I.SLOTS.map(sl => {
+      const it = I.byId[S.gear[sl.id]], open = G.slotOpen(sl.id), sel = selected && selected.slot === sl.id;
+      return `<button class="eq ${sel ? 'sel' : ''}" data-eq="${sl.id}">${ibox(it, 60)}<span class="sl">${sl.name}</span>
+        <span class="nm ${it ? '' : 'dim'}">${it ? esc(it.name) : open ? 'Empty' : `Level ${sl.lv}`}</span></button>`;
+    }).join('') + `<a class="eq" href="#inventory" data-scrollto="wardrobe"><span class="ibox r-Look" style="--s:60px"><img src="assets/items/Ac_Medal01.png" alt=""></span><span class="sl">Outfit</span><span class="nm">${esc(G.outfitOf(S.outfit).name)}</span></a>
+      <a class="eq" href="#inventory" data-scrollto="dyes"><span class="ibox ${S.dye === 'none' ? 'empty' : 'r-Look'}" style="--s:60px">${S.dye === 'none' ? '' : `<i style="width:28px;height:28px;border-radius:50%;background:${dye.swatch}"></i>`}</span><span class="sl">Dye</span><span class="nm ${S.dye === 'none' ? 'dim' : ''}">${esc(dye.name)}</span></a>`;
+    const b = G.gearBonus();
+    const parts = [b.dmg && `+${b.dmg} damage`, b.hp && `+${b.hp} HP`, b.spd && `+${pct(b.spd)} speed`, b.crit && `+${pct(b.crit)} crit`, b.gold && `+${pct(b.gold)} gold`].filter(Boolean);
+    el('invBonus').innerHTML = parts.length ? `From gear: <b class="good">${parts.join(' · ')}</b>` : 'Nothing equipped yet. Pick gear from your bag to wear it.';
+    el('bagCount').textContent = `${S.bag.length} of ${I.BAG_SIZE} slots`;
+    document.querySelectorAll('#bagTabs button').forEach(x => x.classList.toggle('on', x.dataset.bag === bagTab));
+    el('bag').innerHTML = Array.from({ length: I.BAG_SIZE }, (_, i) => {
+      const b = S.bag[i]; if (!b) return '<span class="cell empty"></span>';
+      const it = I.byId[b.id], hide = bagTab !== 'all' && it.kind !== bagTab;
+      return `<button class="cell r-${it.rarity || 'Common'} ${selected && selected.i === i ? 'sel' : ''} ${hide ? 'dim-out' : ''}" data-cell="${i}" title="${esc(it.name)}">
+        <img src="${I.icon(it.icon)}" alt="${esc(it.name)}">${b.n > 1 ? `<span class="ct">${b.n}</span>` : ''}${b.fresh ? '<span class="new">NEW</span>' : ''}</button>`;
+    }).join('');
+    el('wardrobe').innerHTML = I.OUTFITS.map(o => {
+      const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
+      const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? (o.earn.hours ? [`${o.earn.hours}h studied`, 'dim'] : ['Win a week', 'dim']) : [`Shop · ${num(o.price)}`, 'dim'];
+      return `<button class="look ${on ? 'on' : ''} ${have ? '' : 'locked'}" data-look="${o.id}">${heroSprite(o.id, { w: 124, h: 106, size: 1.25, dye: on ? S.dye : 'none' })}<b>${o.name}</b><small class="${state[1]}">${state[0]}</small></button>`;
+    }).join('');
+    el('dyes').innerHTML = I.DYES.map(d => {
+      const have = S.dyes.includes(d.id);
+      return `<button class="dye ${S.dye === d.id ? 'on' : ''} ${have ? '' : 'locked'}" data-dye="${d.id}"><i style="background:${d.swatch}"></i>${d.name}${have ? '' : ` <small>${num(d.price)}</small>`}</button>`;
+    }).join('');
+    renderDetail();
+  }
+  function renderDetail() {
+    const box = el('invDetail');
+    let it = null, from = null;
+    if (selected && selected.i != null && S.bag[selected.i]) { it = I.byId[S.bag[selected.i].id]; from = 'bag'; }
+    else if (selected && selected.slot && S.gear[selected.slot]) { it = I.byId[S.gear[selected.slot]]; from = 'slot'; }
+    if (!it) {
+      box.innerHTML = `<span class="kicker">Selected</span><span class="dim small" style="line-height:1.5">${selected && selected.slot ? `Nothing in your ${slotName(selected.slot).toLowerCase()} slot. Pick something from your bag, or find gear in the <a href="#shop">shop</a>.` : 'Pick something in your bag or an equipped slot to see what it does.'}</span>
+        <span class="note">Selling gives back a third of the shop price. Outfits and dyes can't be sold.</span>`;
+      return;
+    }
+    const isGear = it.kind === 'gear';
+    let rows = '';
+    if (isGear) {
+      const slot = from === 'slot' ? selected.slot : (it.slot === 'charm' && S.gear.charm && G.slotOpen('charm2') && !S.gear.charm2 ? 'charm2' : it.slot);
+      const cur = from === 'bag' ? I.byId[S.gear[slot]] : null;
+      const stat = it.dmg ? ['Damage', 'dmg', G.power()] : it.hp ? ['Max HP', 'hp', G.maxHp()] : null;
+      if (from === 'bag' && stat) { const after = stat[2] - (cur ? cur[stat[1]] || 0 : 0) + it[stat[1]]; rows += `<div><span>${stat[0]}</span><b class="${after >= stat[2] ? 'good' : 'bad'}">${stat[2]} → ${after}</b></div>`; }
+      else rows += `<div><span>Gives</span><b class="good">${I.effect(it)}</b></div>`;
+      if (from === 'bag') rows += `<div><span>${cur ? 'Replaces' : 'Slot'}</span><span>${cur ? `${esc(cur.name)} (${I.effect(cur)})` : slotName(slot) + ' (empty)'}</span></div>`;
+      rows += `<div><span>Needs</span><span class="${S.level < it.lv ? 'bad' : ''}">Level ${it.lv}</span></div>`;
+    } else rows = `<div><span>Effect</span><b class="good">${esc(it.effect)}</b></div><div><span>You have</span><span>${G.countInBag(it.id)}</span></div>`;
+    const actions = from === 'slot'
+      ? `<button class="btn big" data-inv="unequip">Take off</button>`
+      : isGear ? `<button class="btn go big" data-inv="equip" ${S.level < it.lv ? 'disabled' : ''}>Equip</button>`
+               : it.id === 'secondwind' ? '' : `<button class="btn go big" data-inv="use">${it.id === 'chest' ? 'Open it' : 'Use'}</button>`;
+    box.innerHTML = `<span class="kicker">Selected</span>
+      <div class="row" style="gap:12px">${ibox(it, 64)}<div class="stack-xs"><span style="font:700 17px var(--font)">${esc(it.name)}</span><span class="small ${isGear ? 'c-' + it.rarity : 'dim'}" style="font-weight:600">${isGear ? `${it.rarity} · ${slotName(it.slot)}` : 'Supply'}</span></div></div>
+      <span class="dim small" style="line-height:1.5">${esc(it.note)}</span>
+      <div class="kv">${rows}</div>
+      ${actions}
+      ${from === 'bag' ? `<button class="btn ghost big" data-inv="sell">Sell${S.bag[selected.i].n > 1 ? ' one' : ''} for ${num(G.sellPrice(it.id))} gold</button>` : ''}
+      <span class="msg err" id="invMsg"></span>
+      <span class="note">Selling gives back a third of the shop price. Outfits and dyes can't be sold.</span>`;
+  }
+  function invResult(r, okMsg) { if (r.error) { const m = el('invMsg'); if (m) m.textContent = r.error; else toast(r.error); } else if (okMsg) toast(okMsg); }
+  document.addEventListener('click', e => {
+    if (view !== 'inventory') return;
+    const c = e.target.closest('[data-cell]'); if (c) { selected = { i: +c.dataset.cell }; renderInventory(); return; }
+    const q = e.target.closest('[data-eq]'); if (q) { selected = { slot: q.dataset.eq }; renderInventory(); return; }
+    const t = e.target.closest('[data-bag]'); if (t) { bagTab = t.dataset.bag; renderInventory(); return; }
+    const sc = e.target.closest('[data-scrollto]'); if (sc) { e.preventDefault(); el(sc.dataset.scrollto).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    const lk = e.target.closest('[data-look]');
+    if (lk) { const o = G.outfitOf(lk.dataset.look); if (S.looks.includes(o.id)) G.setOutfit(o.id); else location.hash = '#shop'; return; }
+    const dy = e.target.closest('[data-dye]');
+    if (dy) { if (S.dyes.includes(dy.dataset.dye)) G.setDye(dy.dataset.dye); else location.hash = '#shop'; return; }
+    const a = e.target.closest('[data-inv]'); if (!a) return;
+    const it = selected && (selected.i != null ? I.byId[(S.bag[selected.i] || {}).id] : I.byId[S.gear[selected.slot]]);
+    switch (a.dataset.inv) {
+      case 'equip': { const r = G.equip(selected.i); if (!r.error) { const slot = Object.keys(S.gear).find(k => S.gear[k] === it.id); selected = { slot }; } invResult(r); break; }
+      case 'unequip': { const r = G.unequip(selected.slot); if (!r.error) selected = { i: S.bag.length - 1 }; invResult(r); break; }
+      case 'use': { const r = G.useItem(selected.i); if (r.got) { selected = { i: S.bag.findIndex(b => b.id === r.got && b.fresh) }; toast(`The chest held <b>${I.byId[r.got].name}</b>!`, 3600); } else if (!S.bag[selected.i] || S.bag[selected.i].id !== it.id) selected = null; invResult(r, r.error || r.got ? '' : `Used ${it.name}.`); break; }
+      case 'sell': {
+        if (it.kind === 'gear' && (it.rarity === 'Epic' || it.price >= 1500) && !confirm(`Sell ${it.name} for ${num(G.sellPrice(it.id))} gold? You'd pay ${num(it.price)} to buy it back, if it's in the shop.`)) break;
+        const r = G.sell(selected.i); if (!S.bag[selected.i] || S.bag[selected.i].id !== it.id) selected = null; invResult(r, r.error ? '' : `Sold for ${num(r.gold)} gold.`); break;
+      }
+    }
+    renderInventory();
+  });
+
+  // ---------- shop ----------
+  function restockIn() {
+    const next = new Date(G.mondayKey() + 'T00:00'); next.setDate(next.getDate() + 7);
+    const h = Math.max(0, Math.floor((next - Date.now()) / 3600e3)), d = Math.floor(h / 24);
+    return d ? `${d} day${d === 1 ? '' : 's'} ${h % 24} hour${h % 24 === 1 ? '' : 's'}` : `${h} hour${h === 1 ? '' : 's'}`;
+  }
+  const buyBtn = (kind, id, price, extra = {}) => {
+    if (extra.locked) return `<button class="btn sm ghost" disabled>${extra.locked}</button>`;
+    if (S.gold < price) return `<button class="btn sm ghost" disabled title="Needs ${num(price)} banked gold">${num(price)} g</button>`;
+    return `<button class="btn sm go" data-buy="${kind}:${id}">Buy · ${num(price)}</button>`;
+  };
+  function renderShop() {
+    el('restock').textContent = restockIn(); el('shopGold').textContent = num(S.gold);
+    el('shopGear').innerHTML = G.shopStock().map(it => {
+      const locked = S.level < it.lv, owned = S.bag.filter(b => b.id === it.id).length + Object.values(S.gear).filter(x => x === it.id).length;
+      return `<div class="card ${locked ? 'locked' : ''}"><div class="row">${ibox(it, 56)}<div class="stack-xs"><span class="nm">${esc(it.name)}</span><span class="rr c-${it.rarity}">${it.rarity} · ${slotName(it.slot)}</span></div></div>
+        <div class="ef">${I.effect(it)}</div>
+        <div class="row" style="justify-content:space-between;gap:6px"><span class="req ${locked ? 'bad' : ''}">${locked ? `Needs level ${it.lv}` : owned ? `You have ${owned}` : `Level ${it.lv}+`}</span>${buyBtn('gear', it.id, it.price, { locked: locked && 'Locked' })}</div></div>`;
+    }).join('');
+    el('shopLooks').innerHTML = I.OUTFITS.map(o => {
+      const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
+      let btn;
+      if (on) btn = '<button class="btn sm goldline" disabled>Wearing</button>';
+      else if (have) btn = `<button class="btn sm" data-wear="${o.id}">Wear</button>`;
+      else if (o.earn) btn = can ? `<button class="btn sm go" data-buy="outfit:${o.id}">Claim it</button>`
+        : `<button class="btn sm ghost" disabled>${o.earn.hours ? `${Math.ceil(o.earn.hours - S.totalSec / 3600)}h to go` : 'Not yet won'}</button>`;
+      else btn = buyBtn('outfit', o.id, o.price);
+      const how = o.earn && o.earn.hours ? `${o.how} (you: ${Math.floor(S.totalSec / 3600)}h)` : o.how;
+      return `<div class="lookcard ${on ? 'on' : ''}"><div class="stage">${heroSprite(o.id, { w: 200, h: 170, size: 2, ground: 10 })}</div>
+        <div class="body"><b>${o.name}</b><small>${how}</small>${btn}</div></div>`;
+    }).join('');
+    el('shopDyes').innerHTML = '<span class="dim small" style="margin-right:4px">Dyes, for any outfit:</span>' + I.DYES.filter(d => d.price).map(d => {
+      const have = S.dyes.includes(d.id);
+      return have ? `<span class="dye ${S.dye === d.id ? 'on' : ''}"><i style="background:${d.swatch}"></i>${d.name} <small>owned</small></span>`
+        : `<button class="dye" data-buy="dye:${d.id}" ${S.gold < d.price ? 'disabled' : ''}><i style="background:${d.swatch}"></i>${d.name} <small>${num(d.price)} g</small></button>`;
+    }).join('');
+    el('shopSupplies').innerHTML = I.SUPPLIES.map(it => `<div class="card sup">${ibox({ ...it, rarity: 'Common' }, 48)}
+      <div class="stack-xs grow"><span class="nm" style="font-size:13px">${esc(it.name)}</span><span class="ef">${esc(it.effect)}${G.countInBag(it.id) ? ` · have ${G.countInBag(it.id)}` : ''}</span></div>${buyBtn('supply', it.id, it.price)}</div>`).join('');
+    el('shopEquipped').innerHTML = I.SLOTS.filter(sl => G.slotOpen(sl.id)).map(sl => {
+      const it = I.byId[S.gear[sl.id]];
+      return `<div class="eqrow">${ibox(it, 44)}<div class="stack-xs"><span>${sl.name}</span><b class="${it ? '' : 'dim'}">${it ? esc(it.name) : 'Empty'}</b>${it ? `<small>${I.effect(it)}</small>` : ''}</div></div>`;
+    }).join('');
+  }
+  document.addEventListener('click', e => {
+    if (view !== 'shop') return;
+    const w = e.target.closest('[data-wear]'); if (w) { G.setOutfit(w.dataset.wear); return; }
+    const b = e.target.closest('[data-buy]'); if (!b) return;
+    const [kind, id] = b.dataset.buy.split(':');
+    const r = G.buy(kind, id), m = el('shopMsg');
+    const name = kind === 'outfit' ? G.outfitOf(id).name : kind === 'dye' ? I.DYES.find(d => d.id === id).name : I.byId[id].name;
+    m.className = 'msg ' + (r.error ? 'err' : 'ok');
+    m.innerHTML = r.error || (kind === 'outfit' ? `<b>${name}</b> is yours. <a href="#" data-wear="${id}">Wear it now</a>` : kind === 'dye' ? `<b>${name}</b> dye is yours. Pick it in your <a href="#inventory">inventory</a>.` : `Bought <b>${esc(name)}</b>. It's in your <a href="#inventory">bag</a>.`);
+    if (!r.error) toast(kind === 'outfit' ? `${name} is yours!` : `Bought ${esc(name)}.`);
+  });
+  document.addEventListener('click', e => { const w = e.target.closest('a[data-wear]'); if (w) { e.preventDefault(); G.setOutfit(w.dataset.wear); toast('Looking sharp.'); } });
+
+  // ---------- history ----------
+  let showAll = false;
+  (() => {   // day picker: today and the six days before it
+    const opts = [];
+    for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i);
+      opts.push(`<option value="${G.dayKey(d)}">${i === 0 ? 'Today' : i === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</option>`); }
+    el('logDate').innerHTML = opts.join('');
+  })();
+  function streak() {
+    let n = 0; const d = new Date();
+    if (!(S.days[G.dayKey(d)] >= 60)) d.setDate(d.getDate() - 1);   // today doesn't break the streak until it's over
+    while (S.days[G.dayKey(d)] >= 60) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function renderHistory() {
+    const st = streak();
+    el('histTotals').innerHTML = [['Today', G.fmtDur(S.days[G.dayKey()] || 0), 'gold-t'], ['This week', G.fmtDur(G.weekSec()), ''], ['All time', G.fmtDur(S.totalSec), ''], ['Streak', `${st} day${st === 1 ? '' : 's'}`, st ? 'good' : '']]
+      .map(([l, v, c]) => `<div class="tcard"><span>${l}</span><b class="${c}">${v}</b></div>`).join('');
+    // 16 weeks, Monday to Sunday down each column, this week last
+    const start = new Date(G.mondayKey() + 'T12:00'); start.setDate(start.getDate() - 7 * 15);
+    const shades = ['#1e2029', '#4a3d22', '#8a6d35', '#c9a24f', '#e8c26a'], today = G.dayKey(), cells = [];
+    for (let i = 0; i < 112; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i); const k = G.dayKey(d);
+      if (k > today) { cells.push('<span></span>'); continue; }
+      const sec = S.days[k] || 0, lvl = !sec ? 0 : sec < 3600 ? 1 : sec < 7200 ? 2 : sec < 10800 ? 3 : 4;
+      cells.push(`<span class="${k === today ? 'today' : ''}" style="background:${shades[lvl]}" title="${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${sec ? G.fmtDur(sec) : 'no study'}"></span>`);
+    }
+    el('heat').innerHTML = cells.join('');
+    const live = S.session ? [{ live: true, end: Date.now(), sec: S.session.sec, label: S.session.label, stage: S.stage, bosses: S.session.bosses, gold: (S.session.banked || 0) + S.unbanked }] : [];
+    const all = live.concat(S.sessions), list = showAll ? all : all.slice(0, 8);
+    el('sessions').innerHTML = list.length ? list.map(x => {
+      const d = new Date(x.end), isToday = G.dayKey(d) === today;
+      const when = (isToday ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })) + (x.logged ? '' : ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
+      const det = x.logged ? 'Added by hand' : [x.stage ? `Zone ${G.zoneOf(x.stage) + 1}` : '', x.bosses ? `${x.bosses} boss${x.bosses > 1 ? 'es' : ''}` : '', x.gold ? `+${num(x.gold)} gold` : '', x.falls ? `fell ${x.falls === 1 ? 'once' : x.falls + ' times'}` : ''].filter(Boolean).join(' · ');
+      return `<div class="srow"><span class="when">${when}</span><span class="what"><b>${esc(x.label || (x.logged ? 'Studied away from the app' : 'Study session'))}</b><span>${det}</span></span>
+        <span class="tag ${x.live ? 'live' : x.logged ? 'logged' : ''}">${x.live ? 'Live' : x.logged ? 'Logged' : 'Timer'}</span><b class="d">${G.fmtDur(x.sec)}</b></div>`;
+    }).join('') : '<p class="note">No sessions yet. Start the timer on the Study page, or log time you studied away from the app.</p>';
+    el('olderBtn').hidden = showAll || all.length <= 8;
+    updateLogBtn();
+  }
+  function updateLogBtn() { const h = +el('logH').value || 0, m = +el('logM').value || 0; el('logBtn').textContent = `Add ${h}h ${m}m`; }
+  el('logH').oninput = el('logM').oninput = updateLogBtn;
+  el('olderBtn').onclick = () => { showAll = true; renderHistory(); };
+  el('logForm').onsubmit = e => {
+    e.preventDefault();
+    const minutes = (+el('logH').value || 0) * 60 + (+el('logM').value || 0);
+    const r = G.logPast({ minutes, date: el('logDate').value, label: el('logLabel').value });
+    el('logMsg').className = 'msg ' + (r.error ? 'err' : 'ok');
+    el('logMsg').innerHTML = r.error || r.summary;
+    if (!r.error) el('logLabel').value = '';
+  };
+
+  // ---------- session finished ----------
+  let rankBefore = 0;
+  document.addEventListener('click', e => { if (e.target.id === 'stopBtn' && window.LEADERBOARD) rankBefore = LEADERBOARD.myRank(); }, true);
+  document.addEventListener('game:finished', ({ detail: d }) => {
+    if (!d.saved_) { toast('Session ended. Under a minute, so it wasn\'t saved.'); return; }
+    const lv = d.levelTo - d.levelFrom, zFrom = G.zoneOf(d.bestFrom), zTo = G.zoneOf(d.best);
+    el('doneHero').innerHTML = heroSprite(S.outfit, { w: 486, h: 210, size: 3, ground: 34, dye: S.dye });
+    el('doneBadge').innerHTML = lv ? `<span>Level up · ${d.levelFrom} → ${d.levelTo}</span>` : '';
+    el('doneTitle').textContent = d.sec >= 1800 ? `Nice session. ${G.fmtDur(d.sec)}.` : `Session saved. ${G.fmtDur(d.sec)}.`;
+    el('doneSub').textContent = [d.label, `Today is now ${G.fmtDur(d.today)}`, `This week ${G.fmtDur(d.week)}`].filter(Boolean).join(' · ');
+    el('doneGains').innerHTML = [[`+${num(d.xp)}`, 'XP earned', 'var(--xp)'], [`+${num(d.banked)}`, 'Gold banked', 'var(--gold)'],
+      [`Zone ${G.zoneOf(d.stageTo) + 1}`, zTo > zFrom ? `Reached ${G.zoneTitle(d.best)}` : `Wave ${G.waveOf(d.stageTo)} · ${G.zoneTitle(d.stageTo)}`, 'var(--text)']]
+      .map(([v, l, c]) => `<div><b style="color:${c}">${v}</b><span>${esc(l)}</span></div>`).join('');
+    const ev = [];
+    if (lv) ev.push(['assets/icons/upgrade.svg', `Level ${d.levelTo}. ${lv * G.RULES.pointsPerLevel} new stat points${d.points > lv * G.RULES.pointsPerLevel ? ` (${d.points} waiting in total)` : ''}.`]);
+    if (d.bosses) ev.push(['assets/icons/magic-swirl.svg', `Beat ${d.bosses === 1 ? 'a boss' : d.bosses + ' bosses'}${zTo > zFrom ? ` and moved on to zone ${zTo + 1}` : ''}.`]);
+    for (const id of d.drops) ev.push([I.icon(I.byId[id].icon), `Found <b>${esc(I.byId[id].name)}</b> on a boss. Equip it from your <a href="#inventory" data-close>inventory</a>.`]);
+    if (d.saved) ev.push([I.icon('I_Scroll'), `A Scroll of Second Wind saved you${d.saved > 1 ? ` ${d.saved} times` : ''}.`]);
+    if (d.falls) ev.push(['assets/icons/dragon-head.svg', `Fell ${d.falls === 1 ? 'once' : d.falls + ' times'}. Stat points or better gear will help.`]);
+    if (d.sage) ev.push([I.icon('P_Yellow01'), "Your Sage's Draught added 25% to the gold. It's worn off now."]);
+    el('doneEvents').innerHTML = ev.map(([src, t]) => `<div class="ev"><span class="ibox"><img src="${src}" alt=""></span><span>${t}</span></div>`).join('');
+    el('doneStanding').hidden = true;
+    const more = el('doneMore');
+    more.hidden = !S.points && !d.drops.length;
+    more.textContent = S.points ? `Spend ${S.points} stat point${S.points === 1 ? '' : 's'}` : 'Open inventory';
+    more.dataset.go = S.points ? '#hero' : '#inventory';
+    el('finished').classList.add('show');
+    if (window.LEADERBOARD && LEADERBOARD.auth) LEADERBOARD.sync(true).then(() => {
+      const line = LEADERBOARD.standingLine(rankBefore); if (line) { el('doneStanding').innerHTML = line; el('doneStanding').hidden = false; }
+    });
+  });
+  const closeDone = () => el('finished').classList.remove('show');
+  el('doneOk').onclick = closeDone;
+  el('doneMore').onclick = () => { closeDone(); location.hash = el('doneMore').dataset.go; };
+  el('finished').addEventListener('click', e => { if (e.target === el('finished') || e.target.closest('[data-close]')) closeDone(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { closeDone(); el('summary').classList.remove('show'); } });
+
+  document.addEventListener('game:ready', render);
+  route();
+})();

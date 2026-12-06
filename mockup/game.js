@@ -38,20 +38,37 @@ const S = {
   level: 1, xp: 0, points: 0, stats: { str: 0, vit: 0, agi: 0, luk: 0 },
   gold: 0, unbanked: 0, hp: 100, stage: 1, best: 1, kill: 0, farm: 0,
   totalSec: 0, days: {}, sessions: [], session: null, simUntil: 0, solved: 0,
+  // gear and looks (items.js): equipped item ids by slot, the bag ([{ id, n, fresh }]), owned outfits and dyes
+  gear: { weapon: null, helm: null, armor: null, boots: null, charm: null, charm2: null },
+  bag: [], looks: ['wanderer'], outfit: 'wanderer', dyes: ['none'], dye: 'none',
+  sage: false,      // Sage's Draught: +25% gold until the end of the current (or next) session
+  wonWeek: '',      // the Monday of the first week this player won a group board (unlocks The Queen)
 };
 const RULES = {
   xpPerMin: 10, pointsPerLevel: 3, killsPerWave: 3, healPerKill: 0.05, healPerWave: 1, pushback: 3, downTime: 6, reviveHp: 1,
   restHealPerSec: 0.05,
   monHpGrowth: 0.1, monDmgGrowth: 0.07,   // per wave, linear so stat points keep up
   bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 50,
+  bossDropChance: 0.08, sellBack: 1 / 3, shopSize: 8,
 };
-const xpNeed = l => Math.round(600 * Math.pow(1.35, l - 1));   // about 1 hour to level 2, about 40 hours to level 10
+// XP to go from level l to l+1. The first levels come almost at once and each one after takes a bit longer:
+// at 10 XP a minute, level 2 takes 1 minute, level 5 about 15 minutes in total, level 11 about 4.6 hours,
+// level 21 about 43 hours, level 31 about 160 hours.
+const xpNeed = l => Math.round((10 + 7 * Math.pow(l - 1, 2.15)) / 10) * 10;
 const st = id => S.stats[id];
-const power = () => 8 + S.level * 2 + st('str') * 3;
-const atkSpeed = () => 1 + st('agi') * 0.05;
-const crit = () => Math.min(0.6, 0.05 + st('luk') * 0.02);
-const goldMult = () => 1 + st('luk') * 0.05;
-const maxHp = () => 100 + (S.level - 1) * 15 + st('vit') * 20;
+const IT = window.ITEMS;
+let gbCache = null;   // summed stats of equipped gear; cleared whenever gear changes
+function gearBonus() {
+  if (gbCache) return gbCache;
+  const b = { dmg: 0, hp: 0, spd: 0, crit: 0, gold: 0 };
+  for (const id of Object.values(S.gear)) { const it = id && IT.byId[id]; if (it) for (const k in b) b[k] += it[k] || 0; }
+  return gbCache = b;
+}
+const power = () => 8 + S.level * 2 + st('str') * 3 + gearBonus().dmg;
+const atkSpeed = () => 1 + st('agi') * 0.05 + gearBonus().spd;
+const crit = () => Math.min(0.6, 0.05 + st('luk') * 0.02 + gearBonus().crit);
+const goldMult = () => 1 + st('luk') * 0.05 + gearBonus().gold + (S.sage ? 0.25 : 0);
+const maxHp = () => 100 + (S.level - 1) * 15 + st('vit') * 20 + gearBonus().hp;
 const waveOf = st => (st - 1) % 10 + 1, zoneOf = st => Math.floor((st - 1) / 10);
 const waveNow = () => waveOf(S.stage), zoneNow = () => zoneOf(S.stage), scene = () => ZONES[zoneNow() % ZONES.length];
 const isBossStage = () => waveNow() === 10;
@@ -69,11 +86,13 @@ function weekSec() {   // Monday to today
 
 // --- progression shared by the live battle and the away-time simulation ---
 function onKill(boss) {
-  const gold = monGold(boss); let banked = 0, zoneCleared = false;
+  const gold = monGold(boss); let banked = 0, zoneCleared = false, drop = null;
   if (boss) {   // the boss is a checkpoint: everything picked up since the last one is banked
     banked = S.unbanked + gold; S.gold += banked; S.unbanked = 0;
     zoneCleared = S.stage >= S.best; S.kill = 0; S.hp = maxHp();
     if (!(S.farm && S.stage + 1 >= S.farm)) { S.stage++; S.best = Math.max(S.best, S.stage); }
+    if (Math.random() < RULES.bossDropChance) drop = grantRandomGear();   // sometimes a boss drops gear
+    if (S.session) { S.session.banked = (S.session.banked || 0) + banked; S.session.bosses = (S.session.bosses || 0) + 1; if (drop) (S.session.drops = S.session.drops || []).push(drop); }
   } else {
     S.unbanked += gold; S.kill++; S.hp = Math.min(maxHp(), S.hp + Math.round(maxHp() * RULES.healPerKill));
     if (S.kill >= RULES.killsPerWave) {
@@ -81,9 +100,16 @@ function onKill(boss) {
       if (!(S.farm && S.stage + 1 >= S.farm)) { S.stage++; S.best = Math.max(S.best, S.stage); }
     }
   }
-  return { gold, banked, zoneCleared };
+  return { gold, banked, zoneCleared, drop };
+}
+// A Scroll of Second Wind in the bag stops a defeat: it's used up and the hero stays up at full health.
+function useSecondWind() {
+  if (!takeFromBag('secondwind')) return false;
+  S.hp = maxHp(); if (S.session) S.session.saved = (S.session.saved || 0) + 1;
+  return true;
 }
 function applyDeath() {
+  if (S.session) S.session.falls = (S.session.falls || 0) + 1;
   const lost = S.unbanked, from = S.stage;
   S.unbanked = 0; S.farm = from; S.stage = Math.max(1, from - RULES.pushback); S.kill = 0;
   return { lost, from };
@@ -121,12 +147,13 @@ function simulate(sec) {
     const tDie = 1.2 + S.hp / mdps;
     if (tDie < ttk && (!boss || tDie < RULES.bossTime)) {
       if (tDie > t) break;
+      if (useSecondWind()) { t -= tDie; r.saved = (r.saved || 0) + 1; continue; }
       t -= tDie + RULES.downTime; const d = applyDeath(); r.deaths++; r.lost += d.lost; S.hp = Math.round(maxHp() * RULES.reviveHp); continue;
     }
     if (boss && ttk > RULES.bossTime) { if (RULES.bossTime > t) break; t -= RULES.bossTime; applyRetreat(); r.retreats++; continue; }
     if (ttk > t) break;
     t -= ttk; S.hp = Math.max(1, S.hp - Math.round(mdps * Math.max(0, ttk - 1.2)));
-    const k = onKill(boss); r.kills++; r.gold += k.gold; if (k.zoneCleared) r.zones++;
+    const k = onKill(boss); r.kills++; r.gold += k.gold; if (k.zoneCleared) r.zones++; if (k.drop) (r.drops = r.drops || []).push(k.drop);
   }
   return r;
 }
@@ -136,12 +163,18 @@ function describeAway(sec, levels, r, banked) {
     levels ? `<b>reached level ${S.level}</b>` : '', `defeated ${fmt(r.kills)} monster${r.kills === 1 ? '' : 's'}`,
     r.gold ? `<span class="g">+${fmt(r.gold)} gold</span>` : '', r.zones ? `cleared ${r.zones} zone${r.zones > 1 ? 's' : ''}` : '',
     r.deaths ? `fell ${r.deaths} time${r.deaths > 1 ? 's' : ''}${r.lost ? ` (lost ${fmt(r.lost)} unbanked gold)` : ''}` : '',
+    r.saved ? `a Scroll of Second Wind saved you${r.saved > 1 ? ` ${r.saved} times` : ''}` : '',
+    r.drops ? `found <b>${r.drops.map(id => IT.byId[id].name).join(', ')}</b>` : '',
     banked ? `banked <span class="g">${fmt(banked)} gold</span>` : ''].filter(Boolean).join(' · ');
 }
 
 // ---------- sprites ----------
+// The hero's sheet comes from the outfit it's wearing (items.js); `big` is how much taller than the default figure
+// the outfit's sprite is drawn, used to frame the portrait.
+const outfitOf = id => IT.OUTFITS.find(o => o.id === id) || IT.OUTFITS[0];
+const outfitSheet = o => ({ dir: o.dir, fw: o.fw, cx: o.cx, anims: { ...o.anims }, scale: o.scale, foot: o.foot, big: o.big, flip: false, outfit: o.id });
 const SHEETS = {
-  hero: { dir: 'hero', fw: 162, anims: { idle: 10, attack1: 7, attack3: 8, take_hit: 3, run: 8, death: 7 }, scale: 3.4, foot: 112, flip: false },
+  hero: null,   // set from S.outfit once the save is loaded
   mushroom: { dir: 'monsters/mushroom', fw: 150, anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, scale: 3.7, foot: 100, flip: true },
   goblin:   { dir: 'monsters/goblin',   fw: 150, anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, scale: 3.7, foot: 100, flip: true },
   skeleton: { dir: 'monsters/skeleton', fw: 150, anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, scale: 3.7, foot: 100, flip: true },
@@ -150,19 +183,21 @@ const SHEETS = {
 };
 const BG = {};
 function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+function loadSheet(s) {
+  s.img = {};
+  return Promise.all(Object.entries(s.anims).map(([a, v]) => {
+    const [file, n] = Array.isArray(v) ? v : [a, v];
+    s.anims[a] = n;
+    return loadImg(`assets/${s.dir}/${file}.png`).then(i => s.img[a] = i);
+  }));
+}
 async function loadAll() {
-  const jobs = [];
-  for (const s of Object.values(SHEETS)) {
-    s.img = {};
-    for (const [a, v] of Object.entries(s.anims)) {
-      const [file, n] = Array.isArray(v) ? v : [a, v];
-      s.anims[a] = n;
-      jobs.push(loadImg(`assets/${s.dir}/${file}.png`).then(i => s.img[a] = i));
-    }
-  }
+  SHEETS.hero = outfitSheet(outfitOf(S.outfit));
+  const jobs = Object.values(SHEETS).map(loadSheet);
   for (const z of ZONES) for (const [file] of z.layers) jobs.push(loadImg(`assets/bg/${file}.png`).then(i => BG[file] = i));
   await Promise.all(jobs);
 }
+const dyeFilter = () => (IT.DYES.find(d => d.id === S.dye) || IT.DYES[0]).filter;
 
 const flashCv = document.createElement('canvas'); flashCv.width = 200; flashCv.height = 200;
 const flashCtx = flashCv.getContext('2d');
@@ -185,8 +220,9 @@ class Actor {
     ctx.save(); ctx.globalAlpha = this.alpha;
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(this.x, groundY + 2, 34 * sc / 2.4, 8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.translate(this.x, 0); if (s.flip) ctx.scale(-1, 1);
-    ctx.filter = 'drop-shadow(0 0 1.5px #000) drop-shadow(0 0 5px rgba(0,0,0,.55))';
-    ctx.drawImage(img, this.frame * s.fw, 0, s.fw, fh, -w / 2, top, w, h);
+    ctx.filter = 'drop-shadow(0 0 1.5px #000) drop-shadow(0 0 5px rgba(0,0,0,.55))' + (this.kind === 'hero' ? ' ' + dyeFilter() : '');
+    const left = s.cx ? -s.cx * sc : -w / 2;   // outfits are placed by their body, not their frame
+    ctx.drawImage(img, this.frame * s.fw, 0, s.fw, fh, left, top, w, h);
     ctx.filter = 'none';
     if (this.flash > 0) {
       // tint only the sprite's own pixels, using an offscreen copy of the frame
@@ -194,7 +230,7 @@ class Actor {
       flashCtx.drawImage(img, this.frame * s.fw, 0, s.fw, fh, 0, 0, s.fw, fh);
       flashCtx.globalCompositeOperation = 'source-atop'; flashCtx.fillStyle = this.flashColor || '#fff'; flashCtx.fillRect(0, 0, s.fw, fh);
       ctx.globalAlpha = this.alpha * this.flash * 0.8;
-      ctx.drawImage(flashCv, 0, 0, s.fw, fh, -w / 2, top, w, h);
+      ctx.drawImage(flashCv, 0, 0, s.fw, fh, left, top, w, h);
     }
     ctx.restore();
   }
@@ -232,6 +268,7 @@ function kill() {
   if (xpSinceFloat >= 1) { const x = Math.floor(xpSinceFloat); xpSinceFloat -= x; float(hero.x, GROUND - 336, `+${x} XP`, '#7fd0ff', 20, 1.4, -40); }
   if (S.hp > hpBefore) float(hero.x, GROUND - 312, `+${S.hp - hpBefore} HP`, '#7ee08f', 18, 1.2, -40);
   if (m.boss) enterZone();
+  if (k.drop) { const it = IT.byId[k.drop]; log(`The ${m.name} dropped <b>${it.name}</b>. It's in your bag.`); setTimeout(() => toast(`Found <b>${it.name}</b>! It's in your bag.`, 3600), 1400); emit(); }
   renderHud(); renderWaves();
   burst(m.x, GROUND - 60, '#e8c26a', 14);
   m.play('death', { fps: 9, loop: false, onEnd: () => setTimeout(() => { m.gone = true; }, 450) });
@@ -245,6 +282,12 @@ function damageHero(d) {
   renderHud();
 }
 function heroDies() {
+  if (useSecondWind()) {
+    hero.flash = 0; burst(hero.x, GROUND - 100, '#e8c26a', 30);
+    float(hero.x, GROUND - 312, 'Second Wind!', '#e8c26a', 24, 1.6, -35);
+    log('A <b>Scroll of Second Wind</b> kept you on your feet.'); toast('A <b>Scroll of Second Wind</b> kept you on your feet.');
+    renderHud(); save(); emit(); return;
+  }
   const { lost, from } = applyDeath();
   down = RULES.downTime; busy = true; bossTimer = 0;
   hero.play('death', { fps: 9, loop: false });
@@ -279,8 +322,9 @@ function celebrate() {
 }
 function heroAttack(strike = false) {
   busy = true;
-  hero.play(strike ? 'attack3' : 'attack1', { fps: strike ? 14 : 13, loop: false,
-    onFrame: [strike ? 4 : 3, () => {
+  const anim = strike ? 'attack3' : 'attack1', n = hero.s.anims[anim];   // outfits have shorter swings than the default hero
+  hero.play(anim, { fps: strike ? 14 : 13, loop: false,
+    onFrame: [Math.min(strike ? 4 : 3, n - 2), () => {
       if (strike) hit(Math.round(power() * 12), true, true);
       else { const c = Math.random() < crit(); hit(Math.round(power() * (c ? 2 : 1) * (0.9 + Math.random() * 0.2)), c, false); }
     }],
@@ -303,7 +347,7 @@ function syncLive() {   // credit the time since the last frame
 }
 function startStudy(label = '') {
   if (awaitingAway) return;
-  if (!S.session) { S.session = { startedAt: Date.now(), sec: 0, label: label.trim(), running: true }; log(`Started studying${S.session.label ? ` <b>${escHtml(S.session.label)}</b>` : ''}. To battle!`); }
+  if (!S.session) { S.session = { startedAt: Date.now(), sec: 0, label: label.trim(), running: true, lvl0: S.level, stage0: S.stage, best0: S.best }; log(`Started studying${S.session.label ? ` <b>${escHtml(S.session.label)}</b>` : ''}. To battle!`); }
   else { S.session.running = true; if (label.trim()) S.session.label = label.trim(); log('Back to studying.'); }
   S.simUntil = Date.now(); save(); emit();
 }
@@ -313,10 +357,17 @@ function stopStudy(endAt = Date.now()) {
   if (studying() && endAt > S.simUntil) syncLive();
   const s = S.session, banked = S.unbanked;
   S.gold += banked; S.unbanked = 0;
-  if (s.sec >= 60) S.sessions.unshift({ start: s.startedAt, end: endAt, sec: Math.round(s.sec), label: s.label });
+  const detail = { sec: s.sec, label: s.label, xp: Math.round(s.sec * RULES.xpPerMin / 60), banked: (s.banked || 0) + banked,
+    levelFrom: s.lvl0 ?? S.level, levelTo: S.level, points: S.points, stageFrom: s.stage0 ?? S.stage, stageTo: S.stage,
+    bestFrom: s.best0 ?? S.best, best: S.best, bosses: s.bosses || 0, drops: s.drops || [], falls: s.falls || 0, saved: s.saved || 0,
+    sage: S.sage, today: S.days[dayKey()] || 0, week: weekSec(), saved_: s.sec >= 60 };
+  if (s.sec >= 60) S.sessions.unshift({ start: s.startedAt, end: endAt, sec: Math.round(s.sec), label: s.label,
+    stage: S.stage, bosses: s.bosses || 0, gold: detail.banked, falls: s.falls || 0 });
   S.sessions.length = Math.min(S.sessions.length, 100);
   log(`Finished a <b>${fmtDur(s.sec)}</b> session${banked ? ` · banked <span class="g">${fmt(banked)} gold</span>` : ''}.`);
+  if (S.sage) { S.sage = false; log("The Sage's Draught wore off."); }
   S.session = null; dismissMon(); renderHud(); save(); emit();
+  document.dispatchEvent(new CustomEvent('game:finished', { detail }));
 }
 function resetBattle() {   // after state changed outside the live battle
   if (mon) { mon.dead = true; mon.gone = true; }
@@ -382,6 +433,140 @@ function respec() {
   renderStats(); renderHud(); save(); emit(); return {};
 }
 
+// ---------- gear, bag, shop, looks ----------
+// Every action returns {} on success or { error } with a sentence to show.
+const bagFree = () => IT.BAG_SIZE - S.bag.length;
+const slotOpen = slot => { const s = IT.SLOTS.find(x => x.id === slot); return !!s && !(s.lv && S.level < s.lv); };
+function changed(hpBefore) {   // gear changed: recompute stats, keep HP in step with the new max
+  gbCache = null; S.hp = Math.max(1, Math.min(maxHp(), S.hp + (maxHp() - hpBefore)));
+  renderStats(); renderHud(); save(); emit();
+}
+function addToBag(id) {
+  const it = IT.byId[id]; if (!it) return false;
+  const stack = it.kind === 'supply' && S.bag.find(b => b.id === id);
+  if (stack) { stack.n++; stack.fresh = true; return true; }
+  if (!bagFree()) return false;
+  S.bag.push({ id, n: 1, fresh: true }); return true;
+}
+function takeFromBag(id) {
+  const i = S.bag.findIndex(b => b.id === id); if (i < 0) return false;
+  if (--S.bag[i].n <= 0) S.bag.splice(i, 1);
+  return true;
+}
+const countInBag = id => S.bag.reduce((n, b) => n + (b.id === id ? b.n : 0), 0);
+// A random piece of gear the hero can wear now or within a level (boss drops, Sealed Chests).
+function grantRandomGear() {
+  if (!bagFree()) return null;
+  const pool = IT.GEAR.filter(g => g.lv <= S.level + 1);
+  const it = pool[Math.floor(Math.random() * pool.length)];
+  return it && addToBag(it.id) ? it.id : null;
+}
+// The Monday this week, local time. Gear in the shop changes when it does.
+function mondayKey(d = new Date()) { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return dayKey(x); }
+function shopStock() {
+  let seed = [...mondayKey()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  const pool = IT.GEAR.slice();
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, RULES.shopSize).sort((a, b) => a.lv - b.lv || a.price - b.price).map(g => IT.byId[g.id]);
+}
+function lookUnlocked(o) {
+  if (S.looks.includes(o.id)) return true;
+  if (o.earn && o.earn.hours) return S.totalSec >= o.earn.hours * 3600;
+  if (o.earn && o.earn.week) return !!S.wonWeek;
+  return false;
+}
+function buy(kind, id) {
+  if (kind === 'gear' || kind === 'supply') {
+    const it = IT.byId[id]; if (!it) return { error: 'Not for sale.' };
+    if (kind === 'gear' && !shopStock().some(g => g.id === id)) return { error: "That's not in the shop this week." };
+    if (it.lv && S.level < it.lv) return { error: `Needs level ${it.lv}.` };
+    if (S.gold < it.price) return { error: `Needs ${fmt(it.price)} banked gold.` };
+    if (!addToBag(id)) return { error: 'Your bag is full. Sell something first.' };
+    S.gold -= it.price; log(`Bought <b>${it.name}</b> for <span class="g">${fmt(it.price)} gold</span>.`);
+  } else if (kind === 'outfit') {
+    const o = IT.OUTFITS.find(x => x.id === id); if (!o) return { error: 'Not for sale.' };
+    if (S.looks.includes(id)) return { error: 'You already have it.' };
+    if (o.earn) { if (!lookUnlocked(o)) return { error: o.how + '.' }; }
+    else { if (S.gold < o.price) return { error: `Needs ${fmt(o.price)} banked gold.` }; S.gold -= o.price; }
+    S.looks.push(id); log(`${o.earn ? 'Earned' : 'Bought'} the <b>${o.name}</b> outfit.`);
+  } else if (kind === 'dye') {
+    const d = IT.DYES.find(x => x.id === id); if (!d) return { error: 'Not for sale.' };
+    if (S.dyes.includes(id)) return { error: 'You already have it.' };
+    if (S.gold < d.price) return { error: `Needs ${fmt(d.price)} banked gold.` };
+    S.gold -= d.price; S.dyes.push(id); log(`Bought the <b>${d.name}</b> dye.`);
+  } else return { error: 'Not for sale.' };
+  renderHud(); save(); emit(); return {};
+}
+const sellPrice = id => Math.floor((IT.byId[id] ? IT.byId[id].price : 0) * RULES.sellBack);
+function sell(i) {
+  const b = S.bag[i]; if (!b) return { error: 'Nothing there.' };
+  const it = IT.byId[b.id], price = sellPrice(b.id);
+  if (--b.n <= 0) S.bag.splice(i, 1);
+  S.gold += price; log(`Sold <b>${it.name}</b> for <span class="g">${fmt(price)} gold</span>.`);
+  renderHud(); save(); emit(); return { gold: price };
+}
+// Put on the gear in bag slot i. `slot` picks which charm slot; otherwise an empty one is used if there is one.
+function equip(i, slot) {
+  const b = S.bag[i], it = b && IT.byId[b.id];
+  if (!it || it.kind !== 'gear') return { error: "That can't be worn." };
+  if (S.level < it.lv) return { error: `Needs level ${it.lv}.` };
+  if (!slot) slot = it.slot === 'charm' && S.gear.charm && slotOpen('charm2') && !S.gear.charm2 ? 'charm2' : it.slot;
+  if (slot !== it.slot && !(it.slot === 'charm' && slot === 'charm2')) return { error: "It doesn't go there." };
+  if (!slotOpen(slot)) return { error: 'That slot opens at level 10.' };
+  const hpBefore = maxHp(), old = S.gear[slot];
+  S.gear[slot] = it.id;
+  if (old) S.bag[i] = { id: old, n: 1 }; else S.bag.splice(i, 1);   // the old piece takes its place in the bag
+  log(`Equipped <b>${it.name}</b>${old ? `, swapped out ${IT.byId[old].name}` : ''}.`);
+  changed(hpBefore); return {};
+}
+function unequip(slot) {
+  const id = S.gear[slot]; if (!id) return { error: 'Nothing equipped there.' };
+  if (!bagFree()) return { error: 'Your bag is full.' };
+  const hpBefore = maxHp(); S.gear[slot] = null; S.bag.push({ id, n: 1 });
+  log(`Took off <b>${IT.byId[id].name}</b>.`); changed(hpBefore); return {};
+}
+// Use a supply from bag slot i.
+function useItem(i) {
+  const b = S.bag[i], it = b && IT.byId[b.id];
+  if (!it || it.kind !== 'supply') return { error: "That can't be used." };
+  if (it.id === 'healing') {
+    if (down) return { error: 'You need to be on your feet to drink it.' };
+    if (S.hp >= maxHp()) return { error: 'Already at full health.' };
+    S.hp = maxHp(); if (hero) { burst(hero.x, GROUND - 100, '#7ee08f', 22); float(hero.x, GROUND - 312, 'Healed!', '#7ee08f', 22, 1.3, -40); }
+    log('Drank a <b>Healing Draught</b>. Back to full health.');
+  } else if (it.id === 'sage') {
+    if (S.sage) return { error: "A Sage's Draught is already working." };
+    S.sage = true; log(`Drank a <b>Sage's Draught</b>: +25% gold until the end of ${studying() ? 'this' : 'your next'} session.`);
+  } else if (it.id === 'chest') {
+    takeFromBag('chest');
+    const got = grantRandomGear();
+    if (!got) { addToBag('chest'); return { error: 'Make room in your bag first.' }; }
+    log(`Opened a <b>Sealed Chest</b>: found <b>${IT.byId[got].name}</b>.`);
+    renderHud(); save(); emit(); return { got };
+  } else if (it.id === 'secondwind') return { error: 'It works by itself: it saves you the next time you would fall.' };
+  takeFromBag(it.id); renderHud(); save(); emit(); return {};
+}
+function setOutfit(id) {
+  const o = IT.OUTFITS.find(x => x.id === id);
+  if (!o || !S.looks.includes(id)) return { error: "You don't have that outfit yet." };
+  S.outfit = id; save(); emit();
+  const sheet = outfitSheet(o);
+  loadSheet(sheet).then(() => { if (S.outfit !== id) return; SHEETS.hero = sheet; if (hero) { hero.s = sheet; hero.play(down ? 'death' : 'idle', { fps: 10, loop: !down }); } emit(); });
+  return {};
+}
+function setDye(id) {
+  if (!S.dyes.includes(id)) return { error: "You don't have that dye yet." };
+  S.dye = id; save(); emit(); return {};
+}
+// Called by the leaderboard when this player finished a past week first on a group board.
+function markWeekWon(week) {
+  if (S.wonWeek) return;
+  S.wonWeek = week; log('<b>You won a week!</b> The Queen outfit is yours to claim in the shop.');
+  toast('<b>You won a week!</b> The Queen outfit is yours to claim.', 5000); save(); emit();
+}
+function clearFresh() { let any = false; for (const b of S.bag) if (b.fresh) { delete b.fresh; any = true; } if (any) save(); }
+
 // ---------- drawing ----------
 function drawBg() {
   const z = scene(), sc = cv.height / z.ref;
@@ -408,9 +593,9 @@ function drawHpBar(x, y, w, frac, label, sub, color = '#e5534b') {
   ctx.fillStyle = '#2a1413'; roundRect(x, y, w, bh, 5); ctx.fill();
   ctx.fillStyle = color; roundRect(x, y, Math.max(0, w * frac), bh, 5); ctx.fill();
   if (!OPTS.canvasLabels) return;
-  ctx.font = '600 15px Georgia, serif'; ctx.fillStyle = '#ece7dc'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+  ctx.font = '700 15px Cinzel, Georgia, serif'; ctx.fillStyle = '#ece7dc'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
   ctx.fillText(label, x + w / 2, y - 8); ctx.shadowBlur = 0;
-  if (sub) { ctx.font = '500 11px system-ui'; ctx.fillStyle = '#ece7dcbb'; ctx.fillText(sub, x + w / 2, y + 26); }
+  if (sub) { ctx.font = '500 11px Inter, system-ui'; ctx.fillStyle = '#ece7dcbb'; ctx.fillText(sub, x + w / 2, y + 26); }
 }
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 const heroHpColor = () => S.hp / maxHp() < .3 ? '#e5534b' : '#5ec27a';
@@ -451,7 +636,7 @@ function frame(now) {
   const barY = GROUND - 280;
   if (mon && !mon.dead) drawHpBar(mon.x - 90, barY, 180, mon.hp / mon.maxHp, mon.name + (mon.boss ? ' · Boss' : ''), mon.boss ? `${Math.ceil(bossTimer)}s left · ${fmt(mon.hp)} HP` : `${fmt(mon.hp)} HP`);
   drawHpBar(hero.x - 70, barY, 140, S.hp / maxHp(), 'You', `${S.hp} / ${maxHp()} HP`, heroHpColor());
-  floaters.forEach(f => { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.font = `800 ${f.size}px Georgia, serif`; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#000a'; ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }); ctx.globalAlpha = 1;
+  floaters.forEach(f => { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.font = `800 ${f.size}px Cinzel, Georgia, serif`; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#000a'; ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); }); ctx.globalAlpha = 1;
   drawPortrait();
   requestAnimationFrame(frame);
 }
@@ -461,8 +646,10 @@ const portraitEl = document.getElementById('portrait'), pc = portraitEl && portr
 if (pc) pc.imageSmoothingEnabled = false;
 function drawPortrait() {
   if (!pc) return;
-  const img = SHEETS.hero.img.idle; pc.clearRect(0, 0, 64, 64);
-  pc.drawImage(img, (hero.anim === 'idle' ? hero.frame : 0) * 162 + 56, 52, 50, 50, 0, 2, 64, 64);
+  const s = hero.s, img = s.img.idle, size = 50 * s.big; pc.clearRect(0, 0, 64, 64);
+  pc.filter = dyeFilter() || 'none';
+  pc.drawImage(img, (hero.anim === 'idle' ? hero.frame : 0) * s.fw + (s.cx || s.fw / 2) - size / 2, s.foot - 60 * s.big, size, size, 0, 2, 64, 64);
+  pc.filter = 'none';
 }
 
 // ---------- UI hooks (all optional) ----------
@@ -533,8 +720,15 @@ function loadSave() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (!d) return false;
-    for (const k of Object.keys(S)) if (k in d) S[k] = k === 'stats' ? Object.assign(S.stats, d.stats) : d[k];
+    for (const k of Object.keys(S)) if (k in d) S[k] = k === 'stats' || k === 'gear' ? Object.assign(S[k], d[k]) : d[k];
     S.stage = Math.max(1, S.stage | 0);
+    S.bag = (S.bag || []).filter(b => b && IT.byId[b.id]);   // drop anything a newer catalog removed
+    for (const k in S.gear) if (S.gear[k] && !IT.byId[S.gear[k]]) S.gear[k] = null;
+    if (!S.looks.includes('wanderer')) S.looks.unshift('wanderer');
+    if (!S.looks.includes(S.outfit)) S.outfit = 'wanderer';
+    if (!S.dyes.includes('none')) S.dyes.unshift('none');
+    if (!S.dyes.includes(S.dye)) S.dye = 'none';
+    gbCache = null;
     if (!studying()) S.hp = maxHp();   // rested while away
     if (!(S.hp > 0)) S.hp = Math.round(maxHp() * RULES.reviveHp);   // closed the tab while down
     S.hp = Math.min(S.hp, maxHp());
@@ -554,8 +748,11 @@ addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
 window.GAME = {
-  S, RULES, STATS, TOPICS, ZONES, SOLVE_XP, maxHp, power, xpNeed, weekSec, dayKey, fmtDur, studying,
+  S, RULES, STATS, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress,
+  zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
+  shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, lookUnlocked, markWeekWon, clearFresh,
+  bagFree, slotOpen, countInBag, outfitOf,
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
 };
 

@@ -1,21 +1,22 @@
-// Leaderboards: hours studied this week and all time, per group and globally, shared through Supabase
-// (see supabase/schema.sql). Talks to Supabase's REST endpoints with fetch, so there's no library to load.
-// Load after game.js and config.js. The page provides #board (the whole panel); everything inside it is drawn here.
-// An invite link is this page with ?join=CODE on the end.
+// Leaderboards and groups, shared through Supabase (see supabase/schema.sql). Talks to Supabase's REST endpoints
+// with fetch, so there's no library to load. Load after game.js, config.js and sprites.js.
+//
+// It draws into whichever of these the page has: #authBox (sign up / log in form), #board (the Leaderboard
+// screen), #groupsView (the Groups screen), #miniBoard (the short "This week" card) and #whoami (the header).
+// An invite link is this page with ?join=CODE on the end. Fires 'lb:auth' when someone signs in or out.
 (() => {
   const CFG = window.GAMIFY_CONFIG || {};
   const URL_ = (CFG.supabaseUrl || '').replace(/\/+$/, ''), KEY = CFG.supabaseKey || '';
   const configured = !!(URL_ && KEY);
-  const AUTH_KEY = 'gamify:auth', SCOPE_KEY = 'gamify:scope', JOIN_KEY = 'gamify:join';
-  const root = document.getElementById('board');
-  if (!root) return;
+  const AUTH_KEY = 'gamify:auth', SCOPE_KEY = 'gamify:scope', JOIN_KEY = 'gamify:join', GUEST_KEY = 'gamify:guest';
+  const $ = id => document.getElementById(id);
 
   let auth = null;   // { access_token, refresh_token, expires_at, user: { id, email }, name }
   try { auth = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch {}
-  let rows = [], groups = [], standing = null, visible = true;
+  let rows = [], groups = [], standing = null, visible = true, lastWeek = [], detail = {};   // detail: group id -> rows
   let scope = localStorage.getItem(SCOPE_KEY) || '';          // a group id, or 'global'
   let tab = 'week', status = '', note = '', busy = false, lastPush = '', pushT = null;
-  let manageOpen = false, preview = null;                   // preview: { code, name, member_count, owner_name, already_member }
+  let authMode = 'signup', preview = null;                    // preview: { code, name, member_count, owner_name, already_member }
 
   // An invite link (?join=CODE) is remembered until it's used, then removed from the address bar.
   const joinParam = new URLSearchParams(location.search).get('join');
@@ -24,15 +25,31 @@
     history.replaceState(null, '', location.pathname + location.hash);
   }
   let pendingJoin = localStorage.getItem(JOIN_KEY) || '';
-  if (pendingJoin) manageOpen = true;
 
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const hours = sec => { const h = sec / 3600; return h >= 10 ? Math.round(h) + 'h' : h >= 1 ? h.toFixed(1) + 'h' : Math.round(sec / 60) + 'm'; };
-  const monday = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return GAME.dayKey(d); };
+  const dur = sec => GAME.fmtDur(sec);
+  const monday = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7 - 7 * back); return GAME.dayKey(d); };
   const inviteLink = code => location.origin + location.pathname + '?join=' + encodeURIComponent(code);
   const current = () => groups.find(g => g.id === scope);
+  const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const RANK = ['#e8c26a', '#c9d1d9', '#d39a6a'];
+  const keyOf = t => t === 'all' ? 'total_seconds' : t === 'level' ? 'level' : 'week_seconds';
+  const sortRows = (list, t) => list.slice().sort((a, b) => b[keyOf(t)] - a[keyOf(t)] || b.total_seconds - a.total_seconds);
+  const ago = iso => {
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    return m < 60 ? 'Seen just now' : m < 24 * 60 ? `Last seen ${Math.round(m / 60)}h ago` : m < 48 * 60 ? 'Last seen yesterday' : `Last seen ${Math.round(m / 1440)} days ago`;
+  };
+  function statusOf(r) {
+    if (auth && r.user_id === auth.user.id) return GAME.studying() ? ['You · studying now', '#7ee08f'] : ['You', '#d8b768'];
+    if (r.studying_since) return [`Studying now · ${dur((Date.now() - new Date(r.studying_since)) / 1000)}`, '#7ee08f'];
+    return r.last_seen ? [ago(r.last_seen), '#8f8a80'] : ['', '#8f8a80'];
+  }
 
-  function saveAuth(a) { auth = a; if (a) localStorage.setItem(AUTH_KEY, JSON.stringify(a)); else localStorage.removeItem(AUTH_KEY); }
+  function saveAuth(a) {
+    auth = a; if (a) { localStorage.setItem(AUTH_KEY, JSON.stringify(a)); localStorage.removeItem(GUEST_KEY); } else localStorage.removeItem(AUTH_KEY);
+    document.dispatchEvent(new CustomEvent('lb:auth'));
+  }
   function setScope(s) { scope = s; localStorage.setItem(SCOPE_KEY, s); }
   function clearPendingJoin() { pendingJoin = ''; localStorage.removeItem(JOIN_KEY); }
   function sessionFrom(data, name) {
@@ -77,13 +94,14 @@
     } catch {}
   }
 
-  // Send this browser's daily totals (last 30 days) and level. Skips the call if nothing changed.
+  // Send this browser's daily totals (last 30 days), level, outfit and whether the timer is running.
+  // Skips the call if nothing changed.
   async function push(force = false) {
     if (!configured || !auth) return;
     const S = GAME.S, days = {}, cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
     const min = GAME.dayKey(cutoff);
     for (const [d, sec] of Object.entries(S.days)) if (d >= min) days[d] = Math.round(sec);
-    const payload = { days, lvl: S.level, display_name: auth.name };
+    const payload = { days, lvl: S.level, display_name: auth.name, look: S.outfit, studying: GAME.studying() };
     const sig = JSON.stringify(payload);
     if (!force && sig === lastPush) return;
     await rpc('report_days', payload);
@@ -93,20 +111,31 @@
     if (!configured || !auth) return;
     groups = await rpc('my_groups') || [];
     if (scope !== 'global' && !current()) setScope(groups[0] ? groups[0].id : 'global');
-    const week_start = monday();
-    if (scope === 'global') {
-      const [r, s, p] = await Promise.all([
-        rpc('leaderboard', { week_start, gid: null, by: tab === 'all' ? 'all' : 'week' }),
-        rpc('global_standing', { week_start }),
-        call(`/rest/v1/profiles?id=eq.${auth.user.id}&select=global_visible`)]);
-      rows = r || []; standing = (s && s[0]) || null; if (p && p[0]) visible = p[0].global_visible;
-    } else {
-      rows = await rpc('leaderboard', { week_start, gid: scope }) || []; standing = null;
-    }
+    const week_start = monday(), today = GAME.dayKey(), gid = scope === 'global' ? null : scope;
+    const jobs = [rpc('leaderboard', { week_start, gid, by: tab, today }), rpc('leaderboard', { week_start: monday(1), gid, by: 'week', today })];
+    if (!gid) jobs.push(rpc('global_standing', { week_start }), call(`/rest/v1/profiles?id=eq.${auth.user.id}&select=global_visible`));
+    const [r, lw, s, p] = await Promise.all(jobs);
+    rows = r || []; lastWeek = sortRows((lw || []).filter(x => x.week_seconds > 0), 'week').slice(0, 3);
+    standing = gid ? null : (s && s[0]) || null; if (p && p[0]) visible = p[0].global_visible;
+    checkWin(gid, lw || []);
   }
+  // Winning last week on a group board (with at least one other person who studied) earns The Queen outfit.
+  function checkWin(gid, lw) {
+    if (!gid || GAME.S.wonWeek) return;
+    const top = sortRows(lw.filter(x => x.week_seconds > 0), 'week');
+    if (top.length >= 2 && top[0].user_id === auth.user.id) GAME.markWeekWon(monday(1));
+  }
+  // The Groups screen shows every group's members and where you stand in each.
+  async function loadDetail() {
+    if (!configured || !auth || !groups.length) return;
+    const week_start = monday(), today = GAME.dayKey();
+    const all = await Promise.all(groups.map(g => rpc('leaderboard', { week_start, gid: g.id, by: 'week', today }).catch(() => [])));
+    detail = {}; groups.forEach((g, i) => detail[g.id] = sortRows(all[i] || [], 'week'));
+  }
+  const onGroupsPage = () => location.hash === '#groups';
   async function sync(force) {
     if (busy) return; busy = true;
-    try { await push(force); await load(); status = ''; }
+    try { await push(force); await load(); if (onGroupsPage()) await loadDetail(); status = ''; }
     catch (e) { status = e.message; }
     busy = false; render();
     if (pendingJoin && auth && !preview) checkCode(pendingJoin);
@@ -116,7 +145,7 @@
   // ---------- group actions ----------
   async function act(fn, after) {
     status = ''; note = '';
-    try { const out = await fn(); if (after) after(out); await load(); }
+    try { const out = await fn(); if (after) after(out); await load(); if (onGroupsPage()) await loadDetail(); }
     catch (e) { status = e.message; }
     render();
   }
@@ -125,144 +154,245 @@
     await act(async () => {
       const r = await rpc('preview_group', { invite_code: code });
       if (!r || !r[0]) { preview = null; clearPendingJoin(); throw new Error('No group has that code. Check it with whoever invited you.'); }
-      preview = { code, ...r[0] }; manageOpen = true;
+      preview = { code, ...r[0] };
     });
   }
   const joinCode = code => act(() => rpc('join_group', { invite_code: code }), r => {
-    clearPendingJoin(); preview = null; manageOpen = false;
+    clearPendingJoin(); preview = null;
     if (r && r[0]) { setScope(r[0].id); note = `You joined ${r[0].name}.`; }
   });
   const createGroup = name => act(() => rpc('create_group', { group_name: name }), r => {
-    manageOpen = false;
-    if (r && r[0]) { setScope(r[0].id); note = `Created ${r[0].name}. Share the invite link below.`; }
+    if (r && r[0]) { setScope(r[0].id); note = `Created ${r[0].name}. Share the invite code or link.`; }
   });
+  async function copyInvite(g) {
+    const link = inviteLink(g.code);
+    try { await navigator.clipboard.writeText(link); note = `Invite link for ${g.name} copied.`; } catch { prompt('Copy this invite link:', link); }
+    render();
+  }
 
   // ---------- drawing ----------
-  function authForm() {
-    return `<header><h2>Leaderboard</h2></header>
-      <p class="note">${pendingJoin ? `You've been invited to a group (code <b>${esc(pendingJoin)}</b>). Sign up or log in to join it. ` : ''}Your game progress stays in this browser; only your name, level and daily study time are shared.</p>
-      <form class="authform" id="authForm">
-        <label>Name on the board<input name="nick" maxlength="24" placeholder="for signing up" autocomplete="nickname"></label>
-        <label>Email<input name="email" type="email" required autocomplete="email"></label>
-        <label>Password<input name="password" type="password" required minlength="6" autocomplete="current-password"></label>
-        <label>Group code (optional)<input name="code" maxlength="20" value="${esc(pendingJoin)}" placeholder="from whoever invited you" autocomplete="off"></label>
-        <div class="actions"><button class="btn go" value="login">Log in</button><button class="btn" value="signup">Sign up</button><span class="msg err">${esc(status)}</span></div>
+  const notConnected = `<div class="panel empty-note"><h2>Not connected yet</h2><p>Once the Supabase project is set up and its URL and key are in <code>config.js</code>, everyone's hours show up here. See SETUP.md.</p></div>`;
+  const signedOut = `<div class="panel empty-note"><h2>Sign in to see the board</h2><p>Your hero keeps fighting either way. Make an account to compare hours with friends.</p><button class="btn go" data-act="showLogin">Sign up or log in</button></div>`;
+
+  function renderAuth() {
+    const box = $('authBox'); if (!box) return;
+    if (!configured) { box.innerHTML = ''; return; }
+    const up = authMode === 'signup';
+    box.innerHTML = `<div class="seg two"><button class="${up ? 'on' : ''}" data-mode="signup" type="button">Sign up</button><button class="${up ? '' : 'on'}" data-mode="login" type="button">Log in</button></div>
+      <div class="auth-head"><h2>${up ? 'Create your hero' : 'Welcome back'}</h2>
+        <p>${up ? 'Takes a minute. Your name, level and hours go on the board; your game stays in this browser.' : 'Log in to see your groups and the board.'}</p></div>
+      ${pendingJoin ? `<p class="invite-note">You've been invited to a group (code <b>${esc(pendingJoin)}</b>). ${up ? 'Sign up' : 'Log in'} to join it.</p>` : ''}
+      <form id="authForm" class="stack">
+        ${up ? '<label class="field">Hero name<input name="nick" maxlength="24" required autocomplete="nickname"><small>Shown on the leaderboard</small></label>' : ''}
+        <label class="field">Email<input name="email" type="email" required autocomplete="email"></label>
+        <label class="field">Password<input name="password" type="password" required minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
+        <label class="field"><span>Group code <span class="opt">(optional)</span></span><input name="code" maxlength="20" value="${esc(pendingJoin)}" autocomplete="off" class="code-input"><small>From whoever invited you. No code? Skip it: you can join a group later.</small></label>
+        <button class="btn go big">${up ? 'Create hero and start' : 'Log in'}</button>
+        <span class="msg err">${esc(status)}</span>
       </form>`;
   }
-  function managePanel() {
-    if (!manageOpen) return '';
-    const p = preview;
-    return `<div class="groupbox">
-      <form id="joinForm" class="row"><label>Join with a code<input name="code" maxlength="20" value="${esc(p ? p.code : pendingJoin)}" placeholder="e.g. LIBRARY-7KQ2" autocomplete="off"></label><button class="btn">Check code</button></form>
-      ${p ? `<div class="preview"><span><b>${esc(p.name)}</b> · ${p.member_count} member${p.member_count === 1 ? '' : 's'} · run by ${esc(p.owner_name)}</span>
-        ${p.already_member ? '<span class="msg ok">You\'re already in this group.</span>' : `<button class="btn go" id="joinBtn">Join ${esc(p.name)}</button>`}
-        <small>The group will see your name, level and hours. You can leave any time.</small></div>` : ''}
-      <form id="createForm" class="row"><label>Or start a group<input name="name" maxlength="40" placeholder="e.g. Finals study crew" autocomplete="off"></label><button class="btn">Create</button></form>
-    </div>`;
+  function renderWho() {
+    const w = $('whoami'); if (!w) return;
+    w.innerHTML = auth ? `Signed in as <b>${esc(auth.name)}</b>` : configured ? `<button class="btn link" data-act="showLogin">Sign in</button>` : '';
   }
-  function render() {
-    if (!configured) {
-      root.innerHTML = `<header><h2>Leaderboard</h2></header>
-        <p class="note">Not connected yet. Once the group's Supabase project is set up and its URL and key are in <code>config.js</code>, everyone's weekly hours show up here. See SETUP.md.</p>`;
-      return;
+  function chipsHtml() {
+    return groups.map(x => `<button class="chip ${x.id === scope ? 'on' : ''}" data-scope="${x.id}">${esc(x.name)}</button>`).join('')
+      + `<button class="chip ${scope === 'global' ? 'on' : ''}" data-scope="global">Global</button>`
+      + `<a href="#groups" class="chip-link">+ Join or create a group</a>`;
+  }
+  function renderBoard() {
+    const root = $('board'); if (!root) return;
+    if (!configured) { root.innerHTML = notConnected; return; }
+    if (!auth) { root.innerHTML = signedOut; return; }
+    const me = auth.user.id, g = current(), isGlobal = scope === 'global', key = keyOf(tab);
+    const sorted = sortRows(rows, tab), top = sorted[0] ? sorted[0][key] : 0;
+    const title = isGlobal ? 'Global board' : g ? esc(g.name) : 'Leaderboard';
+    const wk = new Date(monday() + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const sub = tab === 'week' ? `Hours studied · week of ${wk} · resets Monday at midnight, your time.` : tab === 'all' ? 'Hours studied, all time.' : 'Highest level reached.';
+    const val = r => tab === 'level' ? `Lv ${r.level}` : hours(r[key]);
+    const podium = sorted.slice(0, 3);
+    const podiumHtml = podium.length ? [1, 0, 2].filter(i => podium[i]).map(i => { const p = podium[i]; return `<div class="pod">
+        ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2 })}
+        <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>Level ${p.level}</small></div>
+        <div class="pod-step" style="height:${[110, 78, 56][i]}px;border-color:${RANK[i]}"><span style="color:${RANK[i]}">${i + 1}</span></div></div>`; }).join('') : '';
+    const myIdx = sorted.findIndex(r => r.user_id === me);
+    let you = '';
+    if (myIdx >= 0 && tab === 'week') {
+      const mine = sorted[myIdx], above = sorted[myIdx - 1], below = sorted[myIdx + 1];
+      const head = myIdx === 0 ? (below ? `${dur(mine.week_seconds - below.week_seconds)} ahead of ${esc(below.name)}` : 'Top of the board') : `${dur(above.week_seconds - mine.week_seconds)} behind ${esc(above.name)}`;
+      const subl = myIdx === 0 ? 'Keep it up: the board resets Monday.' : below ? `${dur(mine.week_seconds - below.week_seconds)} ahead of ${esc(below.name)}.` : 'Every minute counts.';
+      you = `<div class="panel you"><span class="kicker">You're ${ord(myIdx + 1)}</span><span class="big-line">${head}</span><span class="dim">${subl}</span>
+        ${GAME.studying() ? '<a class="btn go" href="#study">Back to studying</a>' : '<a class="btn go" href="#study" data-act="startStudy">Start studying</a>'}</div>`;
     }
-    if (!auth) { root.innerHTML = authForm(); return; }
-    const me = auth.user.id, key = tab === 'week' ? 'week_seconds' : 'total_seconds';
-    const g = current(), isGlobal = scope === 'global';
-    const sorted = rows.slice().sort((a, b) => b[key] - a[key] || b.total_seconds - a.total_seconds);
-    const top = sorted[0] ? sorted[0][key] : 0;
-    const canRemove = g && g.is_owner;
-    const chips = groups.map(x => `<button class="chip ${x.id === scope ? 'on' : ''}" data-scope="${x.id}">${esc(x.name)}</button>`).join('')
-      + `<button class="chip ${isGlobal ? 'on' : ''}" data-scope="global">Global</button>`
-      + `<button class="btn link" id="manageBtn">${manageOpen ? 'Close' : groups.length ? '+ Join or start a group' : '+ Join a group with a code'}</button>`;
-    let foot = '';
-    if (g) {
-      foot = `<div class="groupfoot"><span>Invite code <code>${esc(g.code)}</code></span><button class="btn" id="copyBtn">Copy invite link</button>
-        <span class="sp"></span>${g.is_owner ? '<button class="btn" id="newCodeBtn">Make a new code</button><button class="btn stop" id="deleteBtn">Delete group</button>' : '<button class="btn" id="leaveBtn">Leave group</button>'}</div>`;
-    } else if (isGlobal) {
+    const lw = lastWeek.length ? `<div class="panel"><h2>Last week's top 3</h2>${lastWeek.map((r, i) => `<div class="lw"><span><b style="color:${RANK[i]}">${i + 1}</b> ${esc(r.name)}</span><b>${hours(r.week_seconds)}</b></div>`).join('')}</div>` : '';
+    let side = '';
+    if (g) side = `<div class="panel"><h2>Invite a friend</h2><span class="dim">Share the code. Friends enter it at sign-up, or any time on the Groups page.</span>
+        <div class="codebox"><span class="code">${esc(g.code)}</span><button class="btn" data-act="copy" data-gid="${g.id}">Copy link</button></div></div>`;
+    else if (isGlobal) {
       const s = standing;
       const where = s && s.my_rank && s.players ? `You're in the <b>top ${Math.max(1, Math.ceil(100 * s.my_rank / s.players))}%</b> this week, out of ${s.players} player${s.players === 1 ? '' : 's'}.`
         : s && s.players ? `${s.players} player${s.players === 1 ? '' : 's'} studied this week. Study a bit to get a rank.` : 'No one has studied this week yet.';
-      foot = `<div class="groupfoot"><span>${where}${s && s.median_seconds ? ` Typical week so far: <b>${hours(s.median_seconds)}</b>.` : ''}</span><span class="sp"></span>
-        <label class="check"><input type="checkbox" id="visibleBox" ${visible ? 'checked' : ''}> Show my name on the global board</label></div>`;
+      side = `<div class="panel"><h2>Everyone on Hoursworn</h2><span class="dim">${where}${s && s.median_seconds ? ` A typical week so far: <b>${hours(s.median_seconds)}</b>.` : ''}</span>
+        <label class="toggle"><input type="checkbox" id="visibleBox" ${visible ? 'checked' : ''}><i></i>Show my name on the global board</label></div>`;
     }
-    root.innerHTML = `<header><h2>${isGlobal ? 'Global board' : g ? esc(g.name) : 'Leaderboard'}</h2>
-        <div class="tabs"><button class="${tab === 'week' ? 'on' : ''}" data-tab="week">This week</button><button class="${tab === 'all' ? 'on' : ''}" data-tab="all">All time</button></div></header>
-      <div class="chips">${chips}</div>
-      ${managePanel()}
-      ${note ? `<p class="msg ok">${esc(note)}</p>` : ''}
-      ${!groups.length && !isGlobal ? '<p class="note">You\'re not in a group yet. Join one with a code from a friend, or start your own.</p>' : ''}
-      <ol class="board">${sorted.length ? sorted.map((r, i) => `<li class="${r.user_id === me ? 'me' : ''}">
-          <span class="rk">${i + 1}</span><span class="nm">${esc(r.name)}<small>Lv ${r.level}</small></span>
-          <span class="bar"><i style="width:${top ? Math.max(2, 100 * r[key] / top) : 0}%"></i></span><b>${hours(r[key])}</b>
-          ${canRemove && r.user_id !== me ? `<button class="x" data-remove="${r.user_id}" data-name="${esc(r.name)}" aria-label="Remove ${esc(r.name)} from the group">Remove</button>` : ''}</li>`).join('')
-        : '<li class="empty">No one has studied yet. Be the first.</li>'}</ol>
-      ${foot}
-      <div class="who">Signed in as <b>${esc(auth.name)}</b> · <button class="btn link" id="refreshBtn">Refresh</button> · <button class="btn link" id="logoutBtn">Log out</button>
-        <span class="msg err">${esc(status)}</span></div>
-      <p class="note">Weeks start on Monday. Hours sync from this browser; if you play on two devices, only the larger total for each day counts.${isGlobal ? ' The global board lists the top 100.' : ''}</p>`;
+    root.innerHTML = `<div class="page-head">
+        <div class="stack-s"><div class="chips">${chipsHtml()}</div><h1>${title}</h1><p class="dim">${sub}</p></div>
+        <div class="seg" role="tablist">${[['week', 'This week'], ['all', 'All time'], ['level', 'Highest level']].map(([t, l]) => `<button class="${tab === t ? 'on' : ''}" data-tab="${t}">${l}</button>`).join('')}</div>
+      </div>
+      ${note ? `<p class="msg ok">${esc(note)}</p>` : ''}${status ? `<p class="msg err">${esc(status)}</p>` : ''}
+      ${podiumHtml ? `<section class="podium scene-town"><div class="shade"></div><div class="pods">${podiumHtml}</div></section>` : ''}
+      <div class="cols">
+        <section class="panel table">
+          <div class="trow thead"><span>Rank</span><span>Hero</span><span>${tab === 'all' ? 'All time' : 'This week'}</span><span>Today</span><span>Level</span></div>
+          ${sorted.length ? sorted.map((r, i) => { const [stxt, scol] = statusOf(r), h = tab === 'all' ? r.total_seconds : r.week_seconds, ref = tab === 'all' ? sorted.reduce((m, x) => Math.max(m, x.total_seconds), 0) : sorted.reduce((m, x) => Math.max(m, x.week_seconds), 0); return `<div class="trow ${r.user_id === me ? 'me' : ''}">
+            <span class="rk" style="color:${RANK[i] || '#8f8a80'}">${i + 1}</span>
+            <span class="who2"><b>${esc(r.name)}</b><small style="color:${scol}">${stxt}</small></span>
+            <span class="hrs"><b>${hours(h)}</b><i><i style="width:${ref ? Math.max(2, 100 * h / ref) : 0}%"></i></i></span>
+            <span class="dim">${r.today_seconds ? dur(r.today_seconds) : '—'}</span><span class="dim">Lv ${r.level}</span></div>`; }).join('')
+          : '<div class="trow empty">No one has studied yet. Be the first.</div>'}
+        </section>
+        <aside class="side">${you}${lw}${side}</aside>
+      </div>
+      <div class="who">Signed in as <b>${esc(auth.name)}</b> · <button class="btn link" data-act="refresh">Refresh</button> · <button class="btn link" data-act="logout">Log out</button></div>
+      <p class="note">Hours sync from this browser; if you play on two devices, only the larger total for each day counts.${isGlobal ? ' The global board lists the top 100.' : ''}</p>`;
   }
+  function renderMini() {
+    const root = $('miniBoard'); if (!root) return;
+    const head = `<header><h2>This week</h2><span class="dim small">Resets Monday</span></header>`;
+    if (!configured || !auth) { root.innerHTML = head + `<p class="note">${configured ? 'Sign in to see how your hours compare with friends.' : 'The leaderboard turns on once Supabase is set up (see SETUP.md).'}</p>${configured ? '<button class="btn" data-act="showLogin">Sign up or log in</button>' : ''}`; return; }
+    const sorted = sortRows(rows, 'week').slice(0, 5), top = sorted[0] ? sorted[0].week_seconds : 0;
+    root.innerHTML = head + `<div class="minilist">${sorted.length ? sorted.map((r, i) => `<div class="mrow ${r.user_id === auth.user.id ? 'me' : ''}">
+        <span class="rk" style="color:${RANK[i] || '#6f6b64'}">${i + 1}</span>
+        <span class="stack-xs"><span class="nm">${esc(r.name)} <small>Lv ${r.level}</small></span><span class="thin"><i style="width:${top ? Math.max(2, 100 * r.week_seconds / top) : 0}%"></i></span></span>
+        <b>${hours(r.week_seconds)}</b></div>`).join('') : '<p class="note">No one has studied yet this week.</p>'}</div>
+      <a href="#board" class="small">Full leaderboard</a>`;
+  }
+  function renderGroups() {
+    const root = $('groupsView'); if (!root) return;
+    const head = `<div class="stack-s"><a href="#board" class="small">← Back to leaderboard</a><h1>Your groups</h1>
+      <p class="dim">Each group has its own board. Join as many as you like: your hours count on all of them.</p></div>`;
+    if (!configured) { root.innerHTML = head + notConnected; return; }
+    if (!auth) { root.innerHTML = head + signedOut; return; }
+    const me = auth.user.id, p = preview;
+    const cards = groups.map(g => {
+      const list = detail[g.id] || [], idx = list.findIndex(r => r.user_id === me), weekTotal = list.reduce((s, r) => s + r.week_seconds, 0);
+      const members = g.is_owner && list.length ? `<div class="members"><div class="row"><b>Members</b><span class="dim small">Only you can manage this group</span>
+          <button class="btn sm" data-act="newCode" data-gid="${g.id}">Make a new code</button></div>
+          <div class="mgrid">${list.map((r, i) => `<div class="mem"><span class="av" style="background:${['#e8c26a', '#7fd0ff', '#7ee08f', '#c79bff', '#ff9b94'][i % 5]}">${esc(r.name[0] || '?')}</span>
+            <span class="nm">${esc(r.name)}${r.user_id === me ? ' (you)' : ''}</span><span class="dim">Lv ${r.level}</span>
+            ${r.user_id === me ? '' : `<button class="btn link" data-act="remove" data-gid="${g.id}" data-uid="${r.user_id}" data-name="${esc(r.name)}">Remove</button>`}</div>`).join('')}</div></div>` : '';
+      return `<div class="panel gcard ${g.is_owner ? 'owner' : ''}">
+        <div class="row"><div class="stack-xs"><span class="gname">${esc(g.name)}</span><span class="dim small">${g.member_count} member${g.member_count === 1 ? '' : 's'}${g.is_owner ? ' · started by you' : ''}${list.length ? ` · ${hours(weekTotal)} this week` : ''}</span></div>
+          <span class="badge ${g.is_owner ? 'gold' : ''}">${g.is_owner ? 'Owner' : 'Member'}</span>
+          <span class="sp"></span>${idx >= 0 ? `<span class="dim small">You're <b class="gold-t">${ord(idx + 1)}</b> this week</span>` : ''}</div>
+        <div class="row"><span class="dim small">Invite code</span><span class="code">${esc(g.code)}</span><button class="btn sm" data-act="copy" data-gid="${g.id}">Copy invite link</button><span class="sp"></span>
+          ${g.is_owner ? `<button class="btn sm danger" data-act="delete" data-gid="${g.id}">Delete group</button>` : `<button class="btn sm" data-act="leave" data-gid="${g.id}">Leave</button>`}
+          <button class="btn sm go" data-act="open" data-gid="${g.id}">Open board</button></div>
+        ${members}</div>`;
+    }).join('');
+    const s = standing;
+    root.innerHTML = head + `${note ? `<p class="msg ok">${esc(note)}</p>` : ''}${status ? `<p class="msg err">${esc(status)}</p>` : ''}
+      <div class="cols">
+        <section class="stack">${cards || '<div class="panel empty-note"><h2>No groups yet</h2><p>Join one with a code from a friend, or start your own on the right.</p></div>'}
+          <div class="panel row global"><div class="stack-xs grow"><span class="gname">Global board</span><span class="dim small">Everyone on Hoursworn.${s && s.my_rank && s.players ? ` You're in the <b class="gold-t">top ${Math.max(1, Math.ceil(100 * s.my_rank / s.players))}%</b> this week.` : ''}</span></div>
+            <label class="toggle"><input type="checkbox" id="visibleBox" ${visible ? 'checked' : ''}><i></i>Show my hero name there</label></div>
+        </section>
+        <aside class="side">
+          <div class="panel accent"><h2>Join a group</h2>
+            <form id="joinForm" class="stack"><label class="field">Invite code<input name="code" maxlength="20" value="${esc(p ? p.code : pendingJoin)}" placeholder="e.g. LIBRARY-7KQ2" autocomplete="off" class="code-input"></label>
+              ${p ? `<div class="gpreview"><span class="av sq">${esc(p.name[0] || '?')}</span><div class="stack-xs"><b>${esc(p.name)}</b><span class="dim small">${p.member_count} member${p.member_count === 1 ? '' : 's'} · run by ${esc(p.owner_name)}</span></div></div>
+                ${p.already_member ? '<span class="msg ok">You\'re already in this group.</span>' : `<button class="btn go" type="button" data-act="join">Join ${esc(p.name)}</button>`}`
+                : '<button class="btn">Check code</button>'}
+              <span class="note">The group will see your hero name, level and hours. You can leave any time.</span></form></div>
+          <div class="panel"><h2>Start a group</h2>
+            <form id="createForm" class="stack"><label class="field">Group name<input name="name" maxlength="40" placeholder="e.g. Finals study crew" autocomplete="off"></label>
+              <button class="btn">Create and get a code</button><span class="note">You'll get an invite code and link to share. Up to 50 members.</span></form></div>
+        </aside>
+      </div>`;
+  }
+  function render() { renderAuth(); renderWho(); renderBoard(); renderMini(); renderGroups(); }
 
-  root.addEventListener('click', async e => {
+  // ---------- events ----------
+  document.addEventListener('click', async e => {
+    const mode = e.target.closest('[data-mode]');
+    if (mode && $('authBox') && $('authBox').contains(mode)) { authMode = mode.dataset.mode; status = ''; renderAuth(); return; }
     const t = e.target.closest('[data-tab]');
-    if (t) { tab = t.dataset.tab; if (scope === 'global') await act(() => Promise.resolve()); else render(); return; }
+    if (t && $('board') && $('board').contains(t)) { tab = t.dataset.tab; await act(() => Promise.resolve()); return; }
     const sc = e.target.closest('[data-scope]');
     if (sc) { setScope(sc.dataset.scope); note = ''; await act(() => Promise.resolve()); return; }
-    const rm = e.target.closest('[data-remove]');
-    if (rm) { if (confirm(`Remove ${rm.dataset.name} from ${current().name}? They can rejoin only with a new invite code if you change it.`)) await act(() => rpc('remove_member', { gid: scope, member: rm.dataset.remove })); return; }
-    switch (e.target.id) {
-      case 'logoutBtn': saveAuth(null); rows = []; groups = []; status = ''; note = ''; render(); break;
-      case 'refreshBtn': sync(true); break;
-      case 'manageBtn': manageOpen = !manageOpen; preview = null; render(); break;
-      case 'joinBtn': if (preview) joinCode(preview.code); break;
-      case 'copyBtn': {
-        const link = inviteLink(current().code);
-        try { await navigator.clipboard.writeText(link); note = 'Invite link copied.'; } catch { prompt('Copy this invite link:', link); }
-        render(); break;
-      }
-      case 'newCodeBtn':
-        if (confirm('Make a new invite code? The old code and link stop working. People already in the group stay.'))
-          await act(() => rpc('new_group_code', { gid: scope }), () => { note = 'New code made. Share the new link.'; });
+    const a = e.target.closest('[data-act]'); if (!a) return;
+    const g = groups.find(x => x.id === a.dataset.gid);
+    switch (a.dataset.act) {
+      case 'showLogin': localStorage.removeItem(GUEST_KEY); document.dispatchEvent(new CustomEvent('lb:auth')); break;
+      case 'guest': localStorage.setItem(GUEST_KEY, '1'); document.dispatchEvent(new CustomEvent('lb:auth')); break;
+      case 'logout': saveAuth(null); rows = []; groups = []; detail = {}; status = ''; note = ''; render(); break;
+      case 'refresh': sync(true); break;
+      case 'startStudy': GAME.startStudy(''); break;
+      case 'join': if (preview) joinCode(preview.code); break;
+      case 'copy': if (g) copyInvite(g); break;
+      case 'open': if (g) { setScope(g.id); location.hash = '#board'; await act(() => Promise.resolve()); } break;
+      case 'newCode':
+        if (g && confirm(`Make a new invite code for ${g.name}? The old code and link stop working. People already in the group stay.`))
+          await act(() => rpc('new_group_code', { gid: g.id }), () => { note = 'New code made. Share the new link.'; });
         break;
-      case 'deleteBtn':
-        if (confirm(`Delete ${current().name} for everyone? This can't be undone. Everyone's hours stay; only the group goes.`))
-          await act(() => rpc('delete_group', { gid: scope }), () => { setScope(''); note = 'Group deleted.'; });
+      case 'delete':
+        if (g && confirm(`Delete ${g.name} for everyone? This can't be undone. Everyone's hours stay; only the group goes.`))
+          await act(() => rpc('delete_group', { gid: g.id }), () => { if (scope === g.id) setScope(''); note = 'Group deleted.'; });
         break;
-      case 'leaveBtn':
-        if (confirm(`Leave ${current().name}? You'd need the code to rejoin.`))
-          await act(() => rpc('leave_group', { gid: scope }), () => { setScope(''); note = 'You left the group.'; });
+      case 'leave':
+        if (g && confirm(`Leave ${g.name}? You'd need the code to rejoin.`))
+          await act(() => rpc('leave_group', { gid: g.id }), () => { if (scope === g.id) setScope(''); note = `You left ${g.name}.`; });
+        break;
+      case 'remove':
+        if (g && confirm(`Remove ${a.dataset.name} from ${g.name}? They can rejoin only with a new invite code if you change it.`))
+          await act(() => rpc('remove_member', { gid: g.id, member: a.dataset.uid }));
         break;
     }
   });
-  root.addEventListener('change', async e => {
+  document.addEventListener('change', async e => {
     if (e.target.id !== 'visibleBox') return;
     const v = e.target.checked;
     await act(() => call(`/rest/v1/profiles?id=eq.${auth.user.id}`, { method: 'PATCH', body: { global_visible: v } }), () => { visible = v; });
   });
-  root.addEventListener('submit', async e => {
-    e.preventDefault();
+  document.addEventListener('submit', async e => {
     const f = e.target;
-    if (f.id === 'joinForm') { checkCode(f.code.value); return; }
-    if (f.id === 'createForm') { const n = f.name.value.trim(); if (n) createGroup(n); else { status = 'Give the group a name.'; render(); } return; }
-    const mode = e.submitter && e.submitter.value;
-    const name = f.nick.value.trim(), email = f.email.value.trim(), password = f.password.value, code = f.code.value.trim();
-    if (mode === 'signup' && !name) { status = 'Pick a name for the board to sign up.'; render(); return; }
+    if (f.id === 'joinForm') { e.preventDefault(); checkCode(f.code.value); return; }
+    if (f.id === 'createForm') { e.preventDefault(); const n = f.name.value.trim(); if (n) createGroup(n); else { status = 'Give the group a name.'; render(); } return; }
+    if (f.id !== 'authForm') return;
+    e.preventDefault();
+    const up = authMode === 'signup';
+    const name = up ? f.nick.value.trim() : '', email = f.email.value.trim(), password = f.password.value, code = f.code.value.trim();
     [...f.querySelectorAll('button')].forEach(b => b.disabled = true);
     try {
-      if (mode === 'signup') await signUp(name, email, password); else await logIn(email, password);
+      if (up) await signUp(name, email, password); else await logIn(email, password);
       status = ''; await push(true);
       if (code) { await joinCode(code); return; }   // joinCode reloads and redraws
       await sync(true);
     } catch (err) {
-      status = err.message; render();
-      const g = root.querySelector('#authForm'); if (g) { g.nick.value = name; g.email.value = email; g.code.value = code; }
+      status = err.message; renderAuth();
+      const g = $('authForm'); if (g) { if (g.nick) g.nick.value = name; g.email.value = email; g.code.value = code; }
     }
   });
+  addEventListener('hashchange', () => { if (onGroupsPage() && auth) loadDetail().then(render, () => {}); });
 
   document.addEventListener('game:change', schedulePush);
   document.addEventListener('game:level', schedulePush);
   setInterval(() => { if (GAME.studying()) sync(false); else if (auth) load().then(render, () => {}); }, 60e3);
   render();
   if (configured && auth) sync(true);
-  window.LEADERBOARD = { sync, get auth() { return auth; }, configured };
+
+  // Where you stand on the current group's weekly board, for the session-finished pop-up.
+  function standingLine(beforeRank) {
+    if (!auth || scope === 'global' || !current()) return '';
+    const list = sortRows(rows, 'week'), i = list.findIndex(r => r.user_id === auth.user.id);
+    if (i < 0) return '';
+    const above = list[i - 1], passed = beforeRank && beforeRank > i + 1 ? list[i + 1] : null;
+    return `${passed ? `<b class="gold-t">You passed ${esc(passed.name)}.</b> ` : ''}${ord(i + 1)} this week in ${esc(current().name)}${above ? `, ${dur(above.week_seconds - list[i].week_seconds)} behind ${esc(above.name)}` : ', top of the board'}.`;
+  }
+  const myRank = () => { if (!auth) return 0; const i = sortRows(rows, 'week').findIndex(r => r.user_id === auth.user.id); return i + 1; };
+  window.LEADERBOARD = {
+    configured, sync, standingLine, myRank,
+    get auth() { return auth; }, get guest() { return localStorage.getItem(GUEST_KEY) === '1'; },
+    get needsLogin() { return configured && !auth && localStorage.getItem(GUEST_KEY) !== '1'; },
+  };
 })();

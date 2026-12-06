@@ -17,6 +17,9 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 alter table public.profiles add column if not exists global_visible boolean not null default true;
+-- the outfit the hero wears (shown on the podium) and when the current study session started (null when not studying)
+alter table public.profiles add column if not exists outfit text not null default 'wanderer' check (outfit ~ '^[a-z0-9]{1,20}$');
+alter table public.profiles add column if not exists studying_since timestamptz;
 
 create table if not exists public.study_days (
   user_id uuid not null references public.profiles on delete cascade,
@@ -83,12 +86,16 @@ create policy "members read membership" on public.group_members for select to au
 
 -- The game sends its daily totals for the last 30 days. A day's total only ever goes up, so a second device
 -- with less time logged can't wipe out the first one's.
-create or replace function public.report_days(days jsonb, lvl int, display_name text)
+drop function if exists public.report_days(jsonb, int, text);
+create or replace function public.report_days(days jsonb, lvl int, display_name text, look text default 'wanderer', studying boolean default false)
 returns void language plpgsql security invoker set search_path = public as $$
+declare o text := case when look ~ '^[a-z0-9]{1,20}$' then look else 'wanderer' end;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
-  insert into profiles (id, name, level) values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl))
-    on conflict (id) do update set name = excluded.name, level = excluded.level, updated_at = now();
+  insert into profiles (id, name, level, outfit, studying_since)
+    values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, case when studying then now() end)
+    on conflict (id) do update set name = excluded.name, level = excluded.level, outfit = excluded.outfit, updated_at = now(),
+      studying_since = case when studying then coalesce(profiles.studying_since, now()) end;
   insert into study_days (user_id, day, seconds)
     select auth.uid(), d.key::date, least(43200, greatest(0, round(d.value::numeric)::int))
     from jsonb_each_text(days) d
@@ -215,11 +222,15 @@ end $$;
 
 drop function if exists public.leaderboard(date);
 
--- Hours for the week starting week_start (the player's local Monday) and all time.
+-- Hours for the week starting week_start (the player's local Monday), for `today` (their local date) and all time.
 -- With a group: everyone in it (you must be a member). Without: the global board, the top 100
--- players who are shown there, sorted by `by` ('week' or 'all'), plus you.
-create or replace function public.leaderboard(week_start date, gid uuid default null, by text default 'week')
-returns table (user_id uuid, name text, level int, week_seconds bigint, total_seconds bigint)
+-- players who are shown there, sorted by `by` ('week', 'all' or 'level'), plus you.
+-- studying_since is only returned while the player's game has checked in during the last 5 minutes,
+-- so a closed laptop doesn't show as "studying now" forever.
+drop function if exists public.leaderboard(date, uuid, text);
+create or replace function public.leaderboard(week_start date, gid uuid default null, by text default 'week', today date default null)
+returns table (user_id uuid, name text, level int, week_seconds bigint, total_seconds bigint, today_seconds bigint,
+               outfit text, studying_since timestamptz, last_seen timestamptz)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
@@ -227,18 +238,21 @@ begin
   if gid is not null and not public.is_member(gid) then raise exception 'You''re not in that group.'; end if;
   return query
     with totals as (
-      select p.id, p.name, p.level, p.global_visible,
+      select p.id, p.name, p.level, p.global_visible, p.outfit, p.updated_at,
+             case when p.updated_at > now() - interval '5 minutes' then p.studying_since end as studying,
              coalesce(sum(d.seconds) filter (where d.day >= week_start and d.day < week_start + 7), 0)::bigint as week_s,
-             coalesce(sum(d.seconds), 0)::bigint as total_s
+             coalesce(sum(d.seconds), 0)::bigint as total_s,
+             coalesce(sum(d.seconds) filter (where d.day = today), 0)::bigint as today_s
       from profiles p left join study_days d on d.user_id = p.id
       where (gid is not null and p.id in (select m.user_id from group_members m where m.group_id = gid))
          or (gid is null and (p.global_visible or p.id = auth.uid()))
       group by p.id
     ), ranked as (
-      select t.*, row_number() over (order by case when by = 'all' then t.total_s else t.week_s end desc, t.total_s desc) as rn
+      select t.*, row_number() over (order by case by when 'all' then t.total_s when 'level' then t.level::bigint else t.week_s end desc,
+                                              t.total_s desc) as rn
       from totals t
     )
-    select r.id, r.name, r.level, r.week_s, r.total_s from ranked r
+    select r.id, r.name, r.level, r.week_s, r.total_s, r.today_s, r.outfit, r.studying, r.updated_at from ranked r
     where gid is not null or r.rn <= 100 or r.id = auth.uid()
     order by r.rn;
 end $$;
@@ -263,7 +277,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'public.report_days(jsonb, int, text)', 'public.leaderboard(date, uuid, text)', 'public.global_standing(date)',
+    'public.report_days(jsonb, int, text, text, boolean)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)']
   loop
