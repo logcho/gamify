@@ -272,6 +272,135 @@ language sql stable security definer set search_path = public as $$
   where auth.uid() is not null;
 $$;
 
+-- ---------- duels ----------
+-- Two groupmates bet on who studies more on one day. Gold and items live in each player's browser, so the game
+-- holds the stake there; the server only keeps the duel and works out who won from study_days.
+-- A duel counts the seconds each player logs for `day` (their own local date) after it was accepted:
+-- c_base and o_base are what each had already studied that day at that moment, so a head start doesn't count.
+-- It ends at ends_at (the challenger's midnight) and is final an hour later, to give late syncs time to arrive.
+create table if not exists public.duels (
+  id uuid primary key default gen_random_uuid(),
+  challenger uuid not null references public.profiles on delete cascade,
+  opponent uuid not null references public.profiles on delete cascade,
+  day date not null,
+  ends_at timestamptz not null,
+  gold int not null default 0 check (gold between 0 and 1000000),
+  c_item text check (c_item ~ '^[a-z0-9]{1,24}$'),
+  o_item text check (o_item ~ '^[a-z0-9]{1,24}$'),
+  status text not null default 'pending' check (status in ('pending', 'active', 'declined', 'cancelled')),
+  c_base int not null default 0,
+  o_base int not null default 0,
+  created_at timestamptz not null default now(),
+  responded_at timestamptz,
+  check (challenger <> opponent)
+);
+create index if not exists duels_challenger on public.duels (challenger, ends_at desc);
+create index if not exists duels_opponent on public.duels (opponent, ends_at desc);
+alter table public.duels enable row level security;
+drop policy if exists "players read their duels" on public.duels;
+create policy "players read their duels" on public.duels for select to authenticated
+  using (challenger = (select auth.uid()) or opponent = (select auth.uid()));
+-- No insert/update policies: duels change only through the functions below.
+
+-- People you can challenge: everyone who shares a group with you.
+create or replace function public.duel_rivals()
+returns table (id uuid, name text, level int, outfit text, group_name text)
+language sql stable security definer set search_path = public as $$
+  select distinct on (p.id) p.id, p.name, p.level, p.outfit, g.name
+  from group_members mine
+  join group_members other on other.group_id = mine.group_id and other.user_id <> mine.user_id
+  join profiles p on p.id = other.user_id
+  join groups g on g.id = mine.group_id
+  where mine.user_id = auth.uid()
+  order by p.id, g.name;
+$$;
+
+create or replace function public.duel_create(opp uuid, duel_day date, ends timestamptz, wager int, item text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare new_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if opp = auth.uid() then raise exception 'You can''t duel yourself.'; end if;
+  if not public.shares_group(opp) then raise exception 'You can only challenge people in your groups.'; end if;
+  if duel_day < current_date - 1 or duel_day > current_date + 7 then raise exception 'Pick a day within the next week.'; end if;
+  if ends <= now() or ends > now() + interval '9 days' then raise exception 'That day is already over.'; end if;
+  if wager is null or wager < 0 or wager > 1000000 then raise exception 'That''s not a valid amount of gold.'; end if;
+  if item is not null and item !~ '^[a-z0-9]{1,24}$' then raise exception 'That item can''t be wagered.'; end if;
+  if exists (select 1 from duels where status in ('pending', 'active') and day = duel_day
+             and ((challenger = auth.uid() and opponent = opp) or (challenger = opp and opponent = auth.uid()))) then
+    raise exception 'You already have a duel with them that day.';
+  end if;
+  if (select count(*) from duels where challenger = auth.uid() and status = 'pending') >= 10 then
+    raise exception 'You have 10 challenges waiting. Cancel one first.';
+  end if;
+  insert into duels (challenger, opponent, day, ends_at, gold, c_item) values (auth.uid(), opp, duel_day, ends, wager, item)
+    returning duels.id into new_id;
+  return new_id;
+end $$;
+
+-- The opponent accepts (matching the stake with an item of their own if the challenger put one up) or declines.
+create or replace function public.duel_respond(did uuid, accept boolean, item text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare d duels;
+begin
+  select * into d from duels where id = did for update;
+  if not found or d.opponent <> auth.uid() then raise exception 'That challenge isn''t for you.'; end if;
+  if d.status <> 'pending' then raise exception 'That challenge was already answered or cancelled.'; end if;
+  if d.ends_at <= now() then raise exception 'That challenge ran out.'; end if;
+  if not accept then
+    update duels set status = 'declined', responded_at = now() where id = did; return;
+  end if;
+  if d.c_item is not null and (item is null or item !~ '^[a-z0-9]{1,24}$') then raise exception 'Pick an item to match theirs.'; end if;
+  update duels set status = 'active', responded_at = now(), o_item = case when d.c_item is null then null else item end,
+    c_base = coalesce((select seconds from study_days where user_id = d.challenger and day = d.day), 0),
+    o_base = coalesce((select seconds from study_days where user_id = d.opponent and day = d.day), 0)
+  where id = did;
+end $$;
+
+create or replace function public.duel_cancel(did uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update duels set status = 'cancelled', responded_at = now() where id = did and challenger = auth.uid() and status = 'pending';
+  if not found then raise exception 'Only a challenge you sent and nobody has answered can be cancelled.'; end if;
+end $$;
+
+drop function if exists public.duels_mine();
+-- Your duels: open ones, plus the last 50 that ended. Scores are seconds studied since the duel was accepted.
+-- state: pending, expired (nobody answered in time), declined, cancelled, active, or done (final; see winner).
+create or replace function public.duels_mine()
+returns table (id uuid, day date, ends_at timestamptz, state text, gold int, my_item text, rival_item text, i_challenged boolean,
+               rival_id uuid, rival_name text, rival_level int, rival_outfit text, rival_studying timestamptz,
+               my_seconds int, rival_seconds int, winner text, created_at timestamptz, my_base int)
+language sql stable security definer set search_path = public as $$
+  with mine as (
+    select d.*, d.challenger = auth.uid() as ic,
+           case when d.challenger = auth.uid() then d.opponent else d.challenger end as rid
+    from duels d where d.challenger = auth.uid() or d.opponent = auth.uid()
+  ), scored as (
+    select m.*,
+      case when m.status = 'pending' and m.ends_at <= now() then 'expired'
+           when m.status = 'active' and m.ends_at + interval '1 hour' <= now() then 'done'
+           else m.status end as st,
+      greatest(0, coalesce((select seconds from study_days s where s.user_id = m.challenger and s.day = m.day), 0) - m.c_base) as c_sec,
+      greatest(0, coalesce((select seconds from study_days s where s.user_id = m.opponent and s.day = m.day), 0) - m.o_base) as o_sec
+    from mine m
+  ), ranked as (
+    select s.*, row_number() over (partition by s.st in ('pending', 'active') order by s.ends_at desc) as rn from scored s
+  )
+  select r.id, r.day, r.ends_at, r.st, r.gold,
+         case when r.ic then r.c_item else r.o_item end, case when r.ic then r.o_item else r.c_item end, r.ic,
+         p.id, p.name, p.level, p.outfit, case when p.updated_at > now() - interval '5 minutes' then p.studying_since end,
+         case when r.st in ('active', 'done') then (case when r.ic then r.c_sec else r.o_sec end) else 0 end,
+         case when r.st in ('active', 'done') then (case when r.ic then r.o_sec else r.c_sec end) else 0 end,
+         case when r.st <> 'done' then null
+              when r.c_sec = r.o_sec then 'tie'
+              when (r.c_sec > r.o_sec) = r.ic then 'me' else 'rival' end,
+         r.created_at, case when r.ic then r.c_base else r.o_base end
+  from ranked r join profiles p on p.id = r.rid
+  where auth.uid() is not null and (r.st in ('pending', 'active') or r.rn <= 50)
+  order by r.st in ('pending', 'active') desc, r.ends_at desc;
+$$;
+
 -- Who may run what.
 do $$
 declare f text;
@@ -279,7 +408,9 @@ begin
   foreach f in array array[
     'public.report_days(jsonb, int, text, text, boolean)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
-    'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)']
+    'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
+    'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',
+    'public.duel_cancel(uuid)', 'public.duels_mine()']
   loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

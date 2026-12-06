@@ -26,6 +26,20 @@
   }
   let pendingJoin = localStorage.getItem(JOIN_KEY) || '';
 
+  // A password-reset email brings people back with #access_token=…&type=recovery in the address. Keep the
+  // session it carries, tidy the address, and let the Profile screen ask for a new password.
+  let recovery = null;   // { access_token, refresh_token, expires_in } until the new password is saved
+  {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('type') === 'recovery' && h.get('access_token')) {
+      recovery = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 };
+      history.replaceState(null, '', location.pathname + location.search + '#profile');
+    } else if (h.get('error_description')) {
+      history.replaceState(null, '', location.pathname + location.search + '#profile');
+      setTimeout(() => alert(h.get('error_description').replace(/\+/g, ' ') + '. Ask for a new reset link from your Profile.'), 300);
+    }
+  }
+
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const hours = sec => { const h = sec / 3600; return h >= 10 ? Math.round(h) + 'h' : h >= 1 ? h.toFixed(1) + 'h' : Math.round(sec / 60) + 'm'; };
   const dur = sec => GAME.fmtDur(sec);
@@ -94,6 +108,40 @@
       const p = await call(`/rest/v1/profiles?id=eq.${auth.user.id}&select=name`);
       if (p && p[0]) saveAuth({ ...auth, name: p[0].name });
     } catch {}
+  }
+
+  // Finish the recovery: the reset link signed them in; now save the new password and keep them signed in.
+  async function finishRecovery(password) {
+    const r = recovery; if (!r) throw new Error('That reset link has already been used.');
+    const res = await fetch(URL_ + '/auth/v1/user', { method: 'PUT', headers: { apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + r.access_token }, body: JSON.stringify({ password }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.msg || data.error_description || data.message || 'The reset link has expired. Ask for a new one.');
+    const user = data.user || data;
+    let name = (user.user_metadata && user.user_metadata.name) || (user.email || '').split('@')[0];
+    saveAuth({ access_token: r.access_token, refresh_token: r.refresh_token, expires_at: Math.floor(Date.now() / 1000) + r.expires_in, user: { id: user.id, email: user.email }, name });
+    try { const p = await call(`/rest/v1/profiles?id=eq.${user.id}&select=name`); if (p && p[0]) saveAuth({ ...auth, name: p[0].name }); } catch {}
+    recovery = null; sync(true);
+  }
+  // Email a password-reset link. The link comes back to this site.
+  async function sendReset(email) {
+    await call('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: { email }, signedIn: false });
+  }
+  // A new hero name for every board.
+  async function rename(name) {
+    name = name.trim().slice(0, 24);
+    if (!name) throw new Error('Give your hero a name.');
+    await call(`/rest/v1/profiles?id=eq.${auth.user.id}`, { method: 'PATCH', body: { name } });
+    saveAuth({ ...auth, name }); lastPush = ''; await load(); render();
+  }
+  async function setVisible(v) {
+    await call(`/rest/v1/profiles?id=eq.${auth.user.id}`, { method: 'PATCH', body: { global_visible: v } });
+    visible = v;
+  }
+  // Sign out: a running session is finished first, and the latest hours are sent before the session ends.
+  async function logout() {
+    if (GAME.S.session) GAME.stopStudy();
+    try { await push(true); } catch {}
+    saveAuth(null); rows = []; groups = []; detail = {}; status = ''; note = ''; render();
   }
 
   // Send this browser's daily totals (last 30 days), level, outfit and whether the timer is running.
@@ -190,12 +238,14 @@
         <label class="field">Password<input name="password" type="password" required minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}"></label>
         <label class="field"><span>Group code <span class="opt">(optional)</span></span><input name="code" maxlength="20" value="${esc(pendingJoin)}" autocomplete="off" class="code-input"><small>From whoever invited you. No code? Skip it: you can join a group later.</small></label>
         <button class="btn go big">${up ? 'Create hero and start' : 'Log in'}</button>
+        ${up ? '' : '<button class="btn link" type="button" data-act="forgot">Forgot your password?</button>'}
         <span class="msg err">${esc(status)}</span>
       </form>`;
   }
+  function box_note(text) { const m = document.querySelector('#authForm .msg'); if (m) { m.className = 'msg ok'; m.textContent = text; } }
   function renderWho() {
     const w = $('whoami'); if (!w) return;
-    w.innerHTML = auth ? `Signed in as <b>${esc(auth.name)}</b>` : configured ? `<button class="btn link" data-act="showLogin">Sign in</button>` : '';
+    w.innerHTML = auth ? `<a href="#profile" class="who-link"><span class="av" style="background:#e8c26a">${esc((auth.name || '?')[0].toUpperCase())}</span><b>${esc(auth.name)}</b></a>` : configured ? `<button class="btn link" data-act="showLogin">Sign in</button>` : '';
   }
   function chipsHtml() {
     return groups.map(x => `<button class="chip ${x.id === scope ? 'on' : ''}" data-scope="${x.id}">${esc(x.name)}</button>`).join('')
@@ -327,8 +377,16 @@
     switch (a.dataset.act) {
       case 'showLogin': localStorage.removeItem(GUEST_KEY); document.dispatchEvent(new CustomEvent('lb:auth')); break;
       case 'guest': localStorage.setItem(GUEST_KEY, '1'); document.dispatchEvent(new CustomEvent('lb:auth')); break;
-      case 'logout': saveAuth(null); rows = []; groups = []; detail = {}; status = ''; note = ''; render(); break;
+      case 'logout': if (confirm('Sign out of Hoursworn on this browser?')) logout(); break;
       case 'refresh': sync(true); break;
+      case 'forgot': {
+        const f = $('authForm'), email = f && f.email.value.trim();
+        if (!email) { status = 'Type your email above first, then press "Forgot your password?".'; renderAuth(); break; }
+        try { await sendReset(email); status = ''; renderAuth(); const g = $('authForm'); if (g) g.email.value = email;
+          box_note(`If ${email} has an account, a reset link is on its way. Open it on this device.`); }
+        catch (err) { status = err.message; renderAuth(); }
+        break;
+      }
       case 'startStudy': GAME.startStudy(''); break;
       case 'join': if (preview) joinCode(preview.code); break;
       case 'copy': if (g) copyInvite(g); break;
@@ -352,9 +410,9 @@
     }
   });
   document.addEventListener('change', async e => {
-    if (e.target.id !== 'visibleBox') return;
+    if (e.target.id !== 'visibleBox' && e.target.id !== 'visibleBox2') return;
     const v = e.target.checked;
-    await act(() => call(`/rest/v1/profiles?id=eq.${auth.user.id}`, { method: 'PATCH', body: { global_visible: v } }), () => { visible = v; });
+    await act(() => setVisible(v));
   });
   document.addEventListener('submit', async e => {
     const f = e.target;
@@ -393,8 +451,10 @@
   }
   const myRank = () => { if (!auth) return 0; const i = sortRows(rows, 'week').findIndex(r => r.user_id === auth.user.id); return i + 1; };
   window.LEADERBOARD = {
-    configured, sync, standingLine, myRank,
+    configured, sync, standingLine, myRank, rpc, call, rename, sendReset, finishRecovery, setVisible, logout, monday, isStudying,
+    get groups() { return groups; }, get rows() { return rows; }, get visible() { return visible; }, get scope() { return scope; },
+    get recovery() { return !!recovery; },
     get auth() { return auth; }, get guest() { return localStorage.getItem(GUEST_KEY) === '1'; },
-    get needsLogin() { return configured && !auth && localStorage.getItem(GUEST_KEY) !== '1'; },
+    get needsLogin() { return configured && !auth && !recovery && localStorage.getItem(GUEST_KEY) !== '1'; },
   };
 })();

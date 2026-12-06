@@ -43,7 +43,9 @@ const S = {
   bag: [], looks: ['wanderer'], outfit: 'wanderer', dyes: ['none'], dye: 'none',
   sage: false,      // Sage's Draught: +25% gold until the end of the current (or next) session
   wonWeek: '',      // the Monday of the first week this player won a group board (unlocks The Queen)
+  duels: {},        // stakes this browser put into duels (duels.js): id -> { gold, item, done }
 };
+let duelDays = [];  // days with a duel running (set by duels.js): past time can't be logged on them
 const RULES = {
   xpPerMin: 10, pointsPerLevel: 3, killsPerWave: 3, healPerKill: 0.05, healPerWave: 1, pushback: 3, downTime: 6, reviveHp: 1,
   restHealPerSec: 0.05,
@@ -402,6 +404,7 @@ function logPast({ minutes, date, label = '' }) {
   const sec = Math.round(minutes * 60), today = dayKey();
   if (!(sec >= 60)) return { error: 'Enter at least 1 minute.' };
   if (date > today) return { error: "That date hasn't happened yet." };
+  if (duelDays.includes(date)) return { error: "You have a duel that day, so only time with the timer running counts." };
   if ((S.days[date] || 0) + sec > RULES.dayCapSec) return { error: `That would be more than ${RULES.dayCapSec / 3600} hours on ${date}. Check the numbers?` };
   if (studying()) syncLive();
   const levels = creditStudy(sec, { date }), r = simulate(sec), banked = S.unbanked;
@@ -458,6 +461,17 @@ function takeFromBag(id) {
   return true;
 }
 const countInBag = id => S.bag.reduce((n, b) => n + (b.id === id ? b.n : 0), 0);
+// Duel stakes: gold and an item leave the purse/bag while a duel runs and come back (doubled, for the winner) after.
+function stakeDuel(gold, item) {
+  if (S.gold < gold) return { error: `You need ${fmt(gold)} banked gold for that.` };
+  if (item && !countInBag(item)) return { error: "That item isn't in your bag." };
+  S.gold -= gold; if (item) takeFromBag(item);
+  renderHud(); save(); emit(); return {};
+}
+function payDuel(gold, items) {   // returns the items that didn't fit in the bag
+  S.gold += gold; const left = items.filter(id => id && IT.byId[id] && !addToBag(id));
+  renderHud(); save(); emit(); return left;
+}
 // A random piece of gear the hero can wear now or within a level (boss drops, Sealed Chests).
 function grantRandomGear() {
   if (!bagFree()) return null;
@@ -732,6 +746,7 @@ function loadSave() {
     if (!S.looks.includes(S.outfit)) S.outfit = 'wanderer';
     if (!S.dyes.includes('none')) S.dyes.unshift('none');
     if (!S.dyes.includes(S.dye)) S.dye = 'none';
+    if (!S.duels || typeof S.duels !== 'object') S.duels = {};
     gbCache = null;
     if (!studying()) S.hp = maxHp();   // rested while away
     if (!(S.hp > 0)) S.hp = Math.round(maxHp() * RULES.reviveHp);   // closed the tab while down
@@ -756,7 +771,7 @@ window.GAME = {
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
   shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, lookUnlocked, markWeekWon, clearFresh,
-  bagFree, slotOpen, countInBag, outfitOf,
+  bagFree, slotOpen, countInBag, outfitOf, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
 };
 

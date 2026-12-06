@@ -18,7 +18,7 @@
   const STAT_EFFECT = { str: '+3 damage per point', vit: '+20 max HP per point', agi: '+5% attack speed per point', luk: '+2% crit and +5% gold per point' };
 
   // ---------- routing ----------
-  const VIEWS = ['study', 'hero', 'inventory', 'shop', 'board', 'groups', 'history'];
+  const VIEWS = ['study', 'hero', 'inventory', 'shop', 'board', 'groups', 'history', 'duels', 'profile'];
   let view = 'study';
   function route() {
     const login = window.LEADERBOARD && LEADERBOARD.needsLogin;
@@ -36,12 +36,19 @@
   }
   let prevView = '';
   addEventListener('hashchange', route);
-  document.addEventListener('lb:auth', () => { if (LEADERBOARD.auth && location.hash !== '#groups') location.hash = '#study'; route(); });
+  // Jump to Study right after signing in (not on a token refresh or a rename), unless they were heading somewhere.
+  let wasSignedIn = !!(window.LEADERBOARD && LEADERBOARD.auth);
+  document.addEventListener('lb:auth', () => {
+    const now = !!LEADERBOARD.auth;
+    if (now && !wasSignedIn && !['#groups', '#profile'].includes(location.hash)) location.hash = '#study';
+    wasSignedIn = now; route();
+  });
 
   function render() {
     el('hdrGold').textContent = num(S.gold);
     el('heroName').textContent = heroName();
-    ({ study: renderStudy, hero: renderHero, inventory: renderInventory, shop: renderShop, history: renderHistory }[view] || (() => {}))();
+    ({ study: renderStudy, hero: renderHero, inventory: renderInventory, shop: renderShop, history: renderHistory,
+      duels: () => window.DUELS && DUELS.render(), profile: () => window.PROFILE && PROFILE.render() }[view] || (() => {}))();
   }
   document.addEventListener('game:change', render);
   document.addEventListener('game:level', render);
