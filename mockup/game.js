@@ -48,7 +48,7 @@ const RULES = {
   xpPerMin: 10, pointsPerLevel: 3, killsPerWave: 3, healPerKill: 0.05, healPerWave: 1, pushback: 3, downTime: 6, reviveHp: 1,
   restHealPerSec: 0.05,
   monHpGrowth: 0.1, monDmgGrowth: 0.07,   // per wave, linear so stat points keep up
-  bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 50,
+  bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 30,
   bossDropChance: 0.08, sellBack: 1 / 3, shopSize: 8,
 };
 // XP to go from level l to l+1. The first levels come almost at once and each one after takes a bit longer:
@@ -64,18 +64,22 @@ function gearBonus() {
   for (const id of Object.values(S.gear)) { const it = id && IT.byId[id]; if (it) for (const k in b) b[k] += it[k] || 0; }
   return gbCache = b;
 }
-const power = () => 8 + S.level * 2 + st('str') * 3 + gearBonus().dmg;
-const atkSpeed = () => 1 + st('agi') * 0.05 + gearBonus().spd;
-const crit = () => Math.min(0.6, 0.05 + st('luk') * 0.02 + gearBonus().crit);
-const goldMult = () => 1 + st('luk') * 0.05 + gearBonus().gold + (S.sage ? 0.25 : 0);
-const maxHp = () => 100 + (S.level - 1) * 15 + st('vit') * 20 + gearBonus().hp;
+// The worn outfit's perk (items.js): dmgPct and hpPct multiply, the rest add like gear.
+const perk = () => ((IT.OUTFITS.find(o => o.id === S.outfit) || {}).perk) || {};
+const power = () => Math.round((8 + S.level * 2 + st('str') * 3 + gearBonus().dmg) * (1 + (perk().dmgPct || 0)));
+const atkSpeed = () => 1 + st('agi') * 0.05 + gearBonus().spd + (perk().spd || 0);
+const crit = () => Math.min(0.6, 0.05 + st('luk') * 0.02 + gearBonus().crit + (perk().crit || 0));
+const goldMult = () => 1 + st('luk') * 0.05 + gearBonus().gold + (perk().gold || 0) + (S.sage ? 0.25 : 0);
+const maxHp = () => Math.round((100 + (S.level - 1) * 15 + st('vit') * 20 + gearBonus().hp) * (1 + (perk().hpPct || 0)));
 const waveOf = st => (st - 1) % 10 + 1, zoneOf = st => Math.floor((st - 1) / 10);
 const waveNow = () => waveOf(S.stage), zoneNow = () => zoneOf(S.stage), scene = () => ZONES[zoneNow() % ZONES.length];
 const isBossStage = () => waveNow() === 10;
 const tierNow = () => S.stage;
 const monMaxHp = boss => Math.round((boss ? 120 : 60) * (1 + RULES.monHpGrowth * (tierNow() - 1)));
 const monDamage = boss => Math.round((boss ? 10 : 7) * (1 + RULES.monDmgGrowth * (tierNow() - 1)));
-const monGold = boss => Math.round((boss ? 150 + zoneNow() * 60 : 6 + tierNow() * 2) * goldMult());
+// Gold is meant to be scarce: about 900 in the first hour of study, 13k by 10 hours, 35k by 20 (before gold bonuses).
+// Monsters give a little more the further you get, but slowly (square root), so prices stay meaningful.
+const monGold = boss => Math.round((boss ? 12 + zoneNow() * 5 : Math.ceil(Math.sqrt(tierNow()) / 2)) * goldMult());
 const studying = () => !!(S.session && S.session.running);
 const dayKey = (d = new Date()) => d.toLocaleDateString('en-CA');   // local YYYY-MM-DD
 function weekSec() {   // Monday to today
@@ -550,7 +554,7 @@ function useItem(i) {
 function setOutfit(id) {
   const o = IT.OUTFITS.find(x => x.id === id);
   if (!o || !S.looks.includes(id)) return { error: "You don't have that outfit yet." };
-  S.outfit = id; save(); emit();
+  const hpBefore = maxHp(); S.outfit = id; changed(hpBefore);   // its perk changes the stats
   const sheet = outfitSheet(o);
   loadSheet(sheet).then(() => { if (S.outfit !== id) return; SHEETS.hero = sheet; if (hero) { hero.s = sheet; hero.play(down ? 'death' : 'idle', { fps: 10, loop: !down }); } emit(); });
   return {};
@@ -748,7 +752,7 @@ addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
 window.GAME = {
-  S, RULES, STATS, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
+  S, RULES, STATS, perk, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
   shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, lookUnlocked, markWeekWon, clearFresh,

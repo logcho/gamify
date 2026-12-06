@@ -242,7 +242,7 @@
       ${note ? `<p class="msg ok">${esc(note)}</p>` : ''}${status ? `<p class="msg err">${esc(status)}</p>` : ''}
       ${podiumHtml ? `<section class="podium scene-town"><div class="shade"></div><div class="pods">${podiumHtml}</div></section>` : ''}
       <div class="cols">
-        <section class="panel table">
+        <section class="panel table grow">
           <div class="trow thead"><span>Rank</span><span>Hero</span><span>${tab === 'all' ? 'All time' : 'This week'}</span><span>Today</span><span>Level</span></div>
           ${sorted.length ? sorted.map((r, i) => { const [stxt, scol] = statusOf(r), h = tab === 'all' ? r.total_seconds : r.week_seconds, ref = tab === 'all' ? sorted.reduce((m, x) => Math.max(m, x.total_seconds), 0) : sorted.reduce((m, x) => Math.max(m, x.week_seconds), 0); return `<div class="trow ${r.user_id === me ? 'me' : ''}">
             <span class="rk" style="color:${RANK[i] || '#8f8a80'}">${i + 1}</span>
@@ -293,7 +293,7 @@
     const s = standing;
     root.innerHTML = head + `${note ? `<p class="msg ok">${esc(note)}</p>` : ''}${status ? `<p class="msg err">${esc(status)}</p>` : ''}
       <div class="cols">
-        <section class="stack">${cards || '<div class="panel empty-note"><h2>No groups yet</h2><p>Join one with a code from a friend, or start your own on the right.</p></div>'}
+        <section class="stack grow">${cards || '<div class="panel empty-note"><h2>No groups yet</h2><p>Join one with a code from a friend, or start your own on the right.</p></div>'}
           <div class="panel row global"><div class="stack-xs grow"><span class="gname">Global board</span><span class="dim small">Everyone on Hoursworn.${s && s.my_rank && s.players ? ` You're in the <b class="gold-t">top ${Math.max(1, Math.ceil(100 * s.my_rank / s.players))}%</b> this week.` : ''}</span></div>
             <label class="toggle"><input type="checkbox" id="visibleBox" ${visible ? 'checked' : ''}><i></i>Show my hero name there</label></div>
         </section>

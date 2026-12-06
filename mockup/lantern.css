@@ -229,7 +229,7 @@ canvas#battle { width: 100%; height: auto; }
 .pod-step span { font: 700 34px var(--font); }
 @media (max-width: 760px) { .pods { gap: 6px; } .pod { width: 31%; } .pod .spr-box { transform: scale(.7); transform-origin: bottom center; } }
 .table { padding: 8px; gap: 0; }
-.trow { display: grid; grid-template-columns: 48px minmax(0, 1fr) 140px 90px 70px; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 14px; }
+.trow { display: grid; grid-template-columns: 48px minmax(0, 1fr) 140px 90px 90px; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 14px; }
 .trow.thead { padding: 10px 14px; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
 .trow.me { background: #221d14; border-color: #5a4a2c; } .trow.empty { display: block; color: var(--dim); }
 .trow .rk { font: 700 18px var(--font); } .who2 { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .who2 b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .who2 small { font-size: 12px; }
@@ -324,3 +324,6 @@ canvas#battle { width: 100%; height: auto; }
   .top nav { gap: 14px; order: 3; width: 100%; } .top-right { gap: 10px; }
   .clock { font-size: 48px; } .controls { flex-wrap: wrap; } .controls .btn:last-child { flex-basis: 100%; }
 }
+/* outfit perks */
+.look small.perk, .lookcard .body small.perk { color: var(--good, #7ee08f); min-height: 0; font-weight: 600; }
+.look.locked small.perk { opacity: .85; }

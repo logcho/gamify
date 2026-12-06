@@ -143,7 +143,9 @@
       <a class="eq" href="#inventory" data-scrollto="dyes"><span class="ibox ${S.dye === 'none' ? 'empty' : 'r-Look'}" style="--s:60px">${S.dye === 'none' ? '' : `<i style="width:28px;height:28px;border-radius:50%;background:${dye.swatch}"></i>`}</span><span class="sl">Dye</span><span class="nm ${S.dye === 'none' ? 'dim' : ''}">${esc(dye.name)}</span></a>`;
     const b = G.gearBonus();
     const parts = [b.dmg && `+${b.dmg} damage`, b.hp && `+${b.hp} HP`, b.spd && `+${pct(b.spd)} speed`, b.crit && `+${pct(b.crit)} crit`, b.gold && `+${pct(b.gold)} gold`].filter(Boolean);
-    el('invBonus').innerHTML = parts.length ? `From gear: <b class="good">${parts.join(' · ')}</b>` : 'Nothing equipped yet. Pick gear from your bag to wear it.';
+    const pk = I.perkText(G.outfitOf(S.outfit));
+    el('invBonus').innerHTML = (parts.length ? `From gear: <b class="good">${parts.join(' · ')}</b>` : 'Nothing equipped yet. Pick gear from your bag to wear it.')
+      + (pk ? `<br>From your outfit: <b class="good">${pk}</b>` : '');
     el('bagCount').textContent = `${S.bag.length} of ${I.BAG_SIZE} slots`;
     document.querySelectorAll('#bagTabs button').forEach(x => x.classList.toggle('on', x.dataset.bag === bagTab));
     el('bag').innerHTML = Array.from({ length: I.BAG_SIZE }, (_, i) => {
@@ -155,7 +157,7 @@
     el('wardrobe').innerHTML = I.OUTFITS.map(o => {
       const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
       const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? (o.earn.hours ? [`${o.earn.hours}h studied`, 'dim'] : ['Win a week', 'dim']) : [`Shop · ${num(o.price)}`, 'dim'];
-      return `<button class="look ${on ? 'on' : ''} ${have ? '' : 'locked'}" data-look="${o.id}">${heroSprite(o.id, { w: 124, h: 106, size: 1.25, dye: on ? S.dye : 'none' })}<b>${o.name}</b><small class="${state[1]}">${state[0]}</small></button>`;
+      return `<button class="look ${on ? 'on' : ''} ${have ? '' : 'locked'}" data-look="${o.id}">${heroSprite(o.id, { w: 124, h: 106, size: 1.25, dye: on ? S.dye : 'none' })}<b>${o.name}</b><small class="perk">${I.perkText(o) || 'No perk'}</small><small class="${state[1]}">${state[0]}</small></button>`;
     }).join('');
     el('dyes').innerHTML = I.DYES.map(d => {
       const have = S.dyes.includes(d.id);
@@ -251,7 +253,7 @@
       else btn = buyBtn('outfit', o.id, o.price);
       const how = o.earn && o.earn.hours ? `${o.how} (you: ${Math.floor(S.totalSec / 3600)}h)` : o.how;
       return `<div class="lookcard ${on ? 'on' : ''}"><div class="stage">${heroSprite(o.id, { w: 200, h: 170, size: 2, ground: 10 })}</div>
-        <div class="body"><b>${o.name}</b><small>${how}</small>${btn}</div></div>`;
+        <div class="body"><b>${o.name}</b><small>${how}</small><small class="perk">${I.perkText(o) || 'No perk'}</small>${btn}</div></div>`;
     }).join('');
     el('shopDyes').innerHTML = '<span class="dim small" style="margin-right:4px">Dyes, for any outfit:</span>' + I.DYES.filter(d => d.price).map(d => {
       const have = S.dyes.includes(d.id);
