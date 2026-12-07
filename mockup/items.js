@@ -37,6 +37,13 @@ window.ITEMS = (() => {
     { id: 'tearpendant', name: 'Tear Pendant', slot: 'charm', rarity: 'Rare', lv: 4, price: 2000, spd: 0.08, icon: 'Ac_Necklace07', note: 'Hums when you hurry.' },
     { id: 'rubyamulet', name: 'Ruby Amulet', slot: 'charm', rarity: 'Rare', lv: 6, price: 2800, crit: 0.04, icon: 'Ac_Necklace01', note: 'A red glint before every crit.' },
     { id: 'clover', name: 'Gilded Clover', slot: 'charm', rarity: 'Rare', lv: 8, price: 3600, gold: 0.15, icon: 'I_Clover', note: 'Four leaves, all gold.' },
+    // trophies: never in the shop, only dropped by the monster named in `from` (game.js rollDrop)
+    { id: 'sporecharm', name: 'Sporecap Charm', slot: 'charm', rarity: 'Rare', lv: 2, price: 1400, gold: 0.08, hp: 10, icon: 'I_C_Mushroom', from: 'mushroom', note: 'Dropped by mushrooms. Smells like rain.' },
+    { id: 'goblinshiv', name: 'Goblin\'s Shiv', slot: 'weapon', rarity: 'Rare', lv: 3, price: 1800, dmg: 5, crit: 0.02, icon: 'W_Dagger005', from: 'goblin', note: 'Dropped by goblins. Small, mean and quick.' },
+    { id: 'watchereye', name: 'Watcher\'s Eye', slot: 'charm', rarity: 'Rare', lv: 5, price: 2600, crit: 0.05, icon: 'I_Eye', from: 'flying_eye', note: 'Dropped by flying eyes. It still blinks sometimes.' },
+    { id: 'bonemail', name: 'Bonewoven Mail', slot: 'armor', rarity: 'Rare', lv: 6, price: 3000, hp: 45, icon: 'A_Armour02', from: 'skeleton', note: 'Dropped by skeletons. Rattles when you run.' },
+    { id: 'wizardstaff', name: 'Wizard\'s Staff', slot: 'weapon', rarity: 'Epic', lv: 8, price: 8000, dmg: 14, crit: 0.03, icon: 'W_Staff05', from: 'boss', note: 'Dropped by the Evil Wizard. Crackles in the dark.' },
+    { id: 'wizardhood', name: 'Wizard\'s Hood', slot: 'helm', rarity: 'Epic', lv: 9, price: 7000, hp: 25, crit: 0.05, icon: 'C_Hat01', from: 'boss', note: 'Dropped by the Evil Wizard. Still warm.' },
     { id: 'medal', name: 'Hero\'s Medal', slot: 'charm', rarity: 'Epic', lv: 12, price: 12000, dmg: 5, crit: 0.05, icon: 'Ac_Medal02', note: 'Awarded for hours nobody saw.' },
   ];
 

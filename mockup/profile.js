@@ -21,6 +21,19 @@
         </div>
       </section>`;
   }
+  // Badges: all of yours with progress; only the earned ones for someone else.
+  function myBadges() {
+    if (!window.BADGES) return '';
+    const list = BADGES.progress(), n = list.filter(p => p.done).length;
+    return `<div class="panel"><header><h2>Badges</h2><span class="dim small">${n} of ${list.length} earned · others see the ones you've earned</span></header>
+      <div class="badge-grid">${list.map(p => `<div class="badge-cell ${p.done ? '' : 'off'}">${BADGES.html(p.b, p.done)}<b>${esc(p.b.name)}</b><small>${p.done ? esc(p.b.how) : esc(p.text)}</small></div>`).join('')}</div></div>`;
+  }
+  function theirBadges(ids) {
+    if (!window.BADGES) return '';
+    const list = BADGES.LIST.filter(b => ids.includes(b.id));
+    return `<div class="panel"><header><h2>Badges</h2><span class="dim small">${list.length} of ${BADGES.LIST.length} earned</span></header>
+      ${list.length ? `<div class="badge-grid">${list.map(b => `<div class="badge-cell">${BADGES.html(b)}<b>${esc(b.name)}</b><small>${esc(b.how)}</small></div>`).join('')}</div>` : '<p class="dim small">No badges yet.</p>'}</div>`;
+  }
   const otherId = () => { const m = location.hash.match(/^#profile\/([0-9a-f-]{36})$/i), lb = L(); return m && !(lb && lb.auth && lb.auth.user.id === m[1]) ? m[1] : null; };
   async function loadCard(uid) {
     card = { uid, data: null, err: '' };
@@ -47,7 +60,8 @@
           <div class="row divider-top"><span class="stack-xs grow"><b>Groups you share</b><small class="dim">${shared.length ? shared.map(esc).join(' · ') : 'None. You can see this profile because they show on the global board.'}</small></span></div>
           ${since ? `<div class="row divider-top"><span class="stack-xs grow"><b>Working since</b><small class="dim">${esc(since)}</small></span></div>` : ''}
           <div class="row divider-top"><span class="stack-xs grow"><b>Wallpaper</b><small class="dim">${esc(I.wallOf(p.wall).name)}</small></span><a href="#shop" class="small">Wallpapers in the shop</a></div>
-        </div></section>
+        </div>
+        ${theirBadges(p.badges || [])}</section>
         <aside class="side"><div class="panel you"><span class="kicker">Think you can outwork them?</span>
           <span class="small" style="color:#c9c2b4;line-height:1.55">${shared.length ? 'Challenge them to a duel: whoever works more that day takes the pot.' : 'Join a group with them to duel and compare hours on a group board.'}</span>
           ${shared.length ? `<a class="btn go" href="#duels" data-duel="${esc(p.id)}">Challenge to a duel</a>` : ''}</div></aside>
@@ -89,7 +103,7 @@
     if (!lb || !lb.configured || !auth) {
       root.innerHTML = head + flash + `<div class="panel empty-note"><h2>You're playing without an account</h2>
         <p>Your hero is saved in this browser. Make an account to keep it safe on any device, show up on the boards, join groups and duel friends.</p>
-        <button class="btn go" data-act="showLogin">Sign up or log in</button></div>` + startOver(false);
+        <button class="btn go" data-act="showLogin">Sign up or log in</button></div>` + myBadges() + startOver(false);
       return;
     }
 
@@ -117,6 +131,7 @@
               return `<button class="wall-pick ${S.wall === w.id ? 'on' : ''} ${have ? '' : 'locked'}" data-pwall="${w.id}" title="${esc(w.name)}${have ? '' : ' · ' + w.price.toLocaleString() + ' gold in the shop'}">
                 <span class="wall-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></span><small>${esc(w.name)}${have ? '' : ' · ' + (w.price / 1000) + 'k'}</small></button>`; }).join('')}</div>
           </div>
+          ${myBadges()}
           <div class="panel">
             <h2>Account</h2>
             <div class="stack-xs"><small class="dim">Email</small><span>${esc(auth.user.email || '')}</span></div>

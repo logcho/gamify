@@ -22,6 +22,11 @@ This takes about 5 minutes and is done once, by one person.
    - The publishable key is designed to be public, because it can only do what the database rules allow.
    - **Never** share the **secret** key (`sb_secret_…`) or the old `service_role` key.
 
+5. **Style the password reset email (optional).** Go to **Authentication → Emails → Templates → Reset password**.
+   - Set the subject to `Reset your Hoursworn password`.
+   - Replace the message body with all of [`supabase/templates/recovery.html`](supabase/templates/recovery.html) and click **Save**.
+   - Supabase fills in the reset link and the player's email itself.
+
 After that, each player opens the game, scrolls down to **Leaderboard**, picks a board name, and signs up with an email and password.
 
 ## Groups

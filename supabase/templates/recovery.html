@@ -1,0 +1,71 @@
+<!--
+  Hoursworn password reset email. Paste this into Supabase:
+  Authentication → Emails → Templates → Reset password. Subject: Reset your Hoursworn password
+  Built from tables with inline styles so it holds up in Gmail, Outlook and Apple Mail.
+  {{ .ConfirmationURL }} and {{ .Email }} are filled in by Supabase.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Reset your Hoursworn password</title>
+</head>
+<body style="margin:0;padding:0;background:#0d0e13;">
+<div style="display:none;max-height:0;overflow:hidden;color:#0d0e13;">Choose a new password. Your hero, hours and gold are safe.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#0d0e13;">
+  <tr>
+    <td align="center" style="padding:40px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+        <!-- logo -->
+        <tr>
+          <td align="center" style="padding:0 0 24px;">
+            <img src="https://www.hoursworn.com/apple-touch-icon.png" width="56" height="56" alt="" style="display:block;border:0;border-radius:12px;">
+            <div style="font-family:'Cinzel Decorative',Cinzel,Georgia,'Times New Roman',serif;font-size:24px;font-weight:700;color:#e8c26a;letter-spacing:.02em;padding-top:12px;">Hoursworn</div>
+          </td>
+        </tr>
+        <!-- card -->
+        <tr>
+          <td style="background:#16171e;border:1px solid #2c2e3a;border-radius:16px;padding:36px 32px;">
+            <div style="font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;font-weight:700;color:#d8b768;letter-spacing:.16em;text-transform:uppercase;">Password reset</div>
+            <h1 style="margin:10px 0 0;font-family:Cinzel,Georgia,'Times New Roman',serif;font-size:28px;line-height:1.2;font-weight:700;color:#ece7dc;">Back to the hours</h1>
+            <p style="margin:16px 0 0;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#c9c2b4;">
+              Someone asked to reset the password for <b style="color:#ece7dc;">{{ .Email }}</b>. If that was you, choose a new one below. Your hero, hours and gold are safe either way.
+            </p>
+            <!-- button -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 0;">
+              <tr>
+                <td align="center" bgcolor="#e8c26a" style="border-radius:10px;">
+                  <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;color:#15120a;text-decoration:none;border-radius:10px;">Choose a new password</a>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:24px 0 0;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#8f8a80;">
+              Open the link on the device you play on. It works once and expires in an hour; after that, ask for a new one from the log in page.
+            </p>
+            <!-- divider -->
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0;"><tr><td style="border-top:1px solid #262833;font-size:0;line-height:0;">&nbsp;</td></tr></table>
+            <p style="margin:20px 0 0;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;color:#8f8a80;">
+              <b style="color:#c9c2b4;">Didn't ask for this?</b> Ignore this email. Your password stays the same and nobody gets in without this link.
+            </p>
+            <p style="margin:16px 0 0;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#6f6b64;word-break:break-all;">
+              Button not working? Paste this into your browser:<br>
+              <a href="{{ .ConfirmationURL }}" style="color:#e8c26a;text-decoration:underline;">{{ .ConfirmationURL }}</a>
+            </p>
+          </td>
+        </tr>
+        <!-- footer -->
+        <tr>
+          <td align="center" style="padding:24px 16px 0;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#6f6b64;">
+            <span style="font-family:Cinzel,Georgia,serif;color:#a39e93;letter-spacing:.12em;text-transform:uppercase;">Swear to the hours</span><br>
+            You got this because a password reset was asked for on <a href="https://www.hoursworn.com" style="color:#a39e93;">hoursworn.com</a>.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

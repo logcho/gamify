@@ -23,6 +23,8 @@ alter table public.profiles add column if not exists studying_since timestamptz;
 -- looks others see on your profile card: the dye on your hero and your profile wallpaper (bought in the shop)
 alter table public.profiles add column if not exists dye text not null default 'none' check (dye ~ '^[a-z0-9]{1,20}$');
 alter table public.profiles add column if not exists wall text not null default 'town' check (wall ~ '^[a-z0-9]{1,20}$');
+-- badges the hero has earned (ids from mockup/badges.js), shown on the profile card
+alter table public.profiles add column if not exists badges text[] not null default '{}' check (cardinality(badges) <= 40);
 -- When the player last pressed Start over (their browser's clock, ms). Hours from a hero created before
 -- then are ignored, so an old device or a stale page can't put the old hours back.
 alter table public.profiles add column if not exists reset_at bigint not null default 0;
@@ -95,18 +97,22 @@ create policy "members read membership" on public.group_members for select to au
 drop function if exists public.report_days(jsonb, int, text);
 drop function if exists public.report_days(jsonb, int, text, text, boolean);
 drop function if exists public.report_days(jsonb, int, text, text, boolean, bigint);
+drop function if exists public.report_days(jsonb, int, text, text, boolean, bigint, text, text);
 create or replace function public.report_days(days jsonb, lvl int, display_name text, look text default 'wanderer', studying boolean default false, born bigint default 0,
-                                              tint text default 'none', backdrop text default 'town')
+                                              tint text default 'none', backdrop text default 'town', honors text[] default null)
 returns void language plpgsql security invoker set search_path = public as $$
 declare o text := case when look ~ '^[a-z0-9]{1,20}$' then look else 'wanderer' end;
         dy text := case when tint ~ '^[a-z0-9]{1,20}$' then tint else 'none' end;
         wl text := case when backdrop ~ '^[a-z0-9]{1,20}$' then backdrop else 'town' end;
+        bd text[] := case when honors is null then null   -- null: an older page that doesn't send badges; keep what's stored
+                     else (select coalesce(array_agg(distinct x order by x), '{}') from unnest(honors[1:40]) x where x ~ '^[a-z0-9]{1,20}$') end;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
   if coalesce(born, 0) < coalesce((select reset_at from profiles where id = auth.uid()), 0) then return; end if;   -- a hero from before Start over
-  insert into profiles (id, name, level, outfit, dye, wall, studying_since)
-    values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, dy, wl, case when studying then now() end)
+  insert into profiles (id, name, level, outfit, dye, wall, badges, studying_since)
+    values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, dy, wl, coalesce(bd, '{}'), case when studying then now() end)
     on conflict (id) do update set name = excluded.name, level = excluded.level, outfit = excluded.outfit, dye = excluded.dye, wall = excluded.wall,
+      badges = coalesce(bd, profiles.badges),
       updated_at = now(), studying_since = case when studying then coalesce(profiles.studying_since, now()) end;
   insert into study_days (user_id, day, seconds)
     select auth.uid(), d.key::date, least(43200, greatest(0, round(d.value::numeric)::int))
@@ -117,8 +123,9 @@ end $$;
 
 -- Another player's profile card: looks, level and hours. Only for yourself, someone who shares a group with you,
 -- or someone listed on the global board. Groups in common are named.
+drop function if exists public.profile_card(uuid, date, date);   -- its columns changed
 create or replace function public.profile_card(uid uuid, week_start date, today date)
-returns table (id uuid, name text, level int, outfit text, dye text, wall text, studying_since timestamptz,
+returns table (id uuid, name text, level int, outfit text, dye text, wall text, badges text[], studying_since timestamptz,
                week_seconds bigint, total_seconds bigint, today_seconds bigint, streak int, first_day date, groups text[])
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
@@ -134,7 +141,7 @@ begin
       from d x where x.seconds >= 60 and x.day <= today
     ),
     anchor as (select r.grp from run r order by r.day desc limit 1)
-    select p.id, p.name, p.level, p.outfit, p.dye, p.wall,
+    select p.id, p.name, p.level, p.outfit, p.dye, p.wall, p.badges,
            case when p.updated_at > now() - interval '5 minutes' then p.studying_since end,
            coalesce((select sum(x.seconds) from d x where x.day >= week_start and x.day < week_start + 7), 0)::bigint,
            coalesce((select sum(x.seconds) from d x), 0)::bigint,
@@ -490,7 +497,7 @@ begin
   if auth.uid() is null then raise exception 'Please log in again.'; end if;
   delete from study_days where user_id = auth.uid();
   delete from heroes where user_id = auth.uid();
-  update profiles set level = 1, outfit = 'wanderer', dye = 'none', wall = 'town', studying_since = null, updated_at = now(),
+  update profiles set level = 1, outfit = 'wanderer', dye = 'none', wall = 'town', badges = '{}', studying_since = null, updated_at = now(),
     reset_at = coalesce(at, (extract(epoch from now()) * 1000)::bigint) where id = auth.uid();
   update duels set c_base = 0 where challenger = auth.uid() and status in ('pending', 'active');
   update duels set o_base = 0 where opponent = auth.uid() and status in ('pending', 'active');
@@ -501,7 +508,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'public.report_days(jsonb, int, text, text, boolean, bigint, text, text)', 'public.profile_card(uuid, date, date)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
+    'public.report_days(jsonb, int, text, text, boolean, bigint, text, text, text[])', 'public.profile_card(uuid, date, date)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
     'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',

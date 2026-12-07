@@ -52,6 +52,7 @@
         notes.push(`Your stake for the duel with ${esc(d.rival_name)} came back.`);
       } else if (d.state === 'done') {
         if (d.winner === 'me') {
+          G.S.tally.duelWins = (G.S.tally.duelWins || 0) + 1;   // for the Duelist badge (saved by payDuel)
           const left = G.payDuel(mine.gold * 2, [mine.item, d.rival_item]);
           notes.push(`<b>You won your duel with ${esc(d.rival_name)}!</b> +${num(mine.gold * 2)} gold${d.rival_item ? ` and ${esc(itemName(d.rival_item))}` : ''}.`);
           if (left.length) { mine.owed = left; notes.push('Make room in your bag to collect the rest.'); } else mine.done = true;

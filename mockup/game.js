@@ -36,7 +36,8 @@ const MON_NAMES = { mushroom: 'Mushroom', goblin: 'Goblin', flying_eye: 'Flying 
 // `farm` is a stage the hero can't get past yet: after a defeat it repeats the stage before it until it gets stronger.
 const S = {
   level: 1, xp: 0, points: 0, stats: { str: 0, vit: 0, agi: 0, luk: 0 },
-  gold: 0, unbanked: 0, hp: 100, stage: 1, best: 1, kill: 0, farm: 0,
+  gold: 0, unbanked: 0, loot: [],   // loot: gear picked up from monsters, kept at the next boss or the end of the session
+  hp: 100, stage: 1, best: 1, kill: 0, farm: 0,
   totalSec: 0, days: {}, sessions: [], session: null, simUntil: 0, solved: 0,
   born: Date.now(),   // when this hero was created; the board ignores hours from heroes older than the last Start over
   // gear and looks (items.js): equipped item ids by slot, the bag ([{ id, n, fresh }]), owned outfits and dyes
@@ -45,6 +46,8 @@ const S = {
   walls: ['town'], wall: 'town',   // owned profile wallpapers and the one showing
   sage: false,      // Sage's Draught: +25% gold until the end of the current (or next) session
   wonWeek: '',      // the Monday of the first week this player won a group board (unlocks The Queen)
+  tally: { bosses: 0, drops: 0, epics: 0, duelWins: 0 },   // counts for badges (badges.js)
+  badges: {},       // badge id -> when it was earned
   duels: {},        // stakes this browser put into duels (duels.js): id -> { gold, item, done }
 };
 let duelDays = [];  // days with a duel running (set by duels.js): past time can't be logged on them
@@ -53,7 +56,7 @@ const RULES = {
   restHealPerSec: 0.05,
   monHpGrowth: 0.1, monDmgGrowth: 0.07,   // per wave, linear so stat points keep up
   bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 30,
-  bossDropChance: 0.08, sellBack: 1 / 3, shopSize: 8,
+  dropChance: 0.004, bossDropChance: 0.2, sellBack: 1 / 3, shopSize: 8,
 };
 // XP to go from level l to l+1. The first levels come almost at once and each one after takes a bit longer:
 // at 10 XP a minute, level 2 takes 1 minute, level 5 about 15 minutes in total, level 11 about 4.6 hours,
@@ -92,15 +95,47 @@ function weekSec() {   // Monday to today
   return sum;
 }
 
+// The monster on the current wave (the live battle and the simulation agree on it).
+function monKind(boss) { if (boss) return 'boss'; const z = ZONES[zoneOf(S.stage) % ZONES.length]; return z.monsters[(S.stage + S.kill) % z.monsters.length]; }
+
+// Gear drops. Any monster can drop a piece of gear; bosses do it more often and lean rarer. Some drops are trophies
+// that only one kind of monster carries (items.js, `from`). Gear from ordinary monsters rides along with the
+// unbanked gold: it's kept at the next boss or when the session ends, and lost if the hero falls first.
+function rollDrop(kind, boss) {
+  if (Math.random() >= (boss ? RULES.bossDropChance : RULES.dropChance)) return null;
+  const trophies = IT.GEAR.filter(g => g.from === kind);
+  if (trophies.length && Math.random() < (boss ? 0.4 : 0.25)) return trophies[Math.floor(Math.random() * trophies.length)].id;
+  const w = boss ? { Common: 2, Rare: 4, Epic: 2 } : { Common: 6, Rare: 3, Epic: 1 };
+  const pool = IT.GEAR.filter(g => !g.from && g.lv <= S.level + 1);
+  let t = Math.random() * pool.reduce((a, g) => a + w[g.rarity], 0);
+  for (const g of pool) if ((t -= w[g.rarity]) < 0) return g.id;
+  return null;
+}
+// Moves carried loot into the bag. Anything that doesn't fit is sold on the spot.
+function bankLoot() {
+  const kept = [], sold = [];
+  for (const id of S.loot) {
+    if (!IT.byId[id]) continue;
+    if (addToBag(id)) { kept.push(id); S.tally.drops++; if (IT.byId[id].rarity === 'Epic') S.tally.epics++; }
+    else { const g = sellPrice(id); S.gold += g; sold.push([id, g]); }
+  }
+  S.loot = [];
+  if (S.session && kept.length) (S.session.drops = S.session.drops || []).push(...kept);
+  if (S.session && sold.length) (S.session.sold = S.session.sold || []).push(...sold);
+  if (sold.length) log(`Your bag was full, so you sold ${sold.map(([id, g]) => `<b>${IT.byId[id].name}</b> (<span class="g">${fmt(g)} gold</span>)`).join(', ')}.`);
+  return { kept, sold };
+}
+
 // --- progression shared by the live battle and the away-time simulation ---
-function onKill(boss) {
-  const gold = monGold(boss); let banked = 0, zoneCleared = false, drop = null;
+function onKill(boss, kind = monKind(boss)) {
+  const gold = monGold(boss); let banked = 0, zoneCleared = false, kept = [];
+  const drop = rollDrop(kind, boss); if (drop) S.loot.push(drop);
   if (boss) {   // the boss is a checkpoint: everything picked up since the last one is banked
-    banked = S.unbanked + gold; S.gold += banked; S.unbanked = 0;
+    banked = S.unbanked + gold; S.gold += banked; S.unbanked = 0; S.tally.bosses++;
     zoneCleared = S.stage >= S.best; S.kill = 0; S.hp = maxHp();
     if (!(S.farm && S.stage + 1 >= S.farm)) { S.stage++; S.best = Math.max(S.best, S.stage); }
-    if (Math.random() < RULES.bossDropChance) drop = grantRandomGear();   // sometimes a boss drops gear
-    if (S.session) { S.session.banked = (S.session.banked || 0) + banked; S.session.bosses = (S.session.bosses || 0) + 1; if (drop) (S.session.drops = S.session.drops || []).push(drop); }
+    if (S.session) { S.session.banked = (S.session.banked || 0) + banked; S.session.bosses = (S.session.bosses || 0) + 1; }
+    kept = bankLoot().kept;
   } else {
     S.unbanked += gold; S.kill++; S.hp = Math.min(maxHp(), S.hp + Math.round(maxHp() * RULES.healPerKill));
     if (S.kill >= RULES.killsPerWave) {
@@ -108,7 +143,7 @@ function onKill(boss) {
       if (!(S.farm && S.stage + 1 >= S.farm)) { S.stage++; S.best = Math.max(S.best, S.stage); }
     }
   }
-  return { gold, banked, zoneCleared, drop };
+  return { gold, banked, zoneCleared, drop, kept };
 }
 // A Scroll of Second Wind in the bag stops a defeat: it's used up and the hero stays up at full health.
 function useSecondWind() {
@@ -118,9 +153,9 @@ function useSecondWind() {
 }
 function applyDeath() {
   if (S.session) S.session.falls = (S.session.falls || 0) + 1;
-  const lost = S.unbanked, from = S.stage;
-  S.unbanked = 0; S.farm = from; S.stage = Math.max(1, from - RULES.pushback); S.kill = 0;
-  return { lost, from };
+  const lost = S.unbanked, from = S.stage, lostLoot = S.loot.filter(id => IT.byId[id]);
+  S.unbanked = 0; S.loot = []; S.farm = from; S.stage = Math.max(1, from - RULES.pushback); S.kill = 0;
+  return { lost, from, lostLoot };
 }
 function applyRetreat() { S.farm = S.stage; S.stage = Math.max(1, S.stage - 1); S.kill = 0; }
 function clearFarm() { if (!S.farm) return; S.farm = 0; log('Stronger now. <b>Pushing on</b> past the wall.'); }
@@ -156,7 +191,7 @@ function simulate(sec) {
     if (tDie < ttk && (!boss || tDie < RULES.bossTime)) {
       if (tDie > t) break;
       if (useSecondWind()) { t -= tDie; r.saved = (r.saved || 0) + 1; continue; }
-      t -= tDie + RULES.downTime; const d = applyDeath(); r.deaths++; r.lost += d.lost; S.hp = Math.round(maxHp() * RULES.reviveHp); continue;
+      t -= tDie + RULES.downTime; const d = applyDeath(); r.deaths++; r.lost += d.lost; if (d.lostLoot.length) (r.lostLoot = r.lostLoot || []).push(...d.lostLoot); S.hp = Math.round(maxHp() * RULES.reviveHp); continue;
     }
     if (boss && ttk > RULES.bossTime) { if (RULES.bossTime > t) break; t -= RULES.bossTime; applyRetreat(); r.retreats++; continue; }
     if (ttk > t) break;
@@ -173,6 +208,7 @@ function describeAway(sec, levels, r, banked) {
     r.deaths ? `fell ${r.deaths} time${r.deaths > 1 ? 's' : ''}${r.lost ? ` (lost ${fmt(r.lost)} unbanked gold)` : ''}` : '',
     r.saved ? `a Scroll of Second Wind saved you${r.saved > 1 ? ` ${r.saved} times` : ''}` : '',
     r.drops ? `found <b>${r.drops.map(id => IT.byId[id].name).join(', ')}</b>` : '',
+    r.lostLoot ? `dropped <b>${r.lostLoot.map(id => IT.byId[id].name).join(', ')}</b> when you fell` : '',
     banked ? `banked <span class="g">${fmt(banked)} gold</span>` : ''].filter(Boolean).join(' · ');
 }
 
@@ -254,7 +290,7 @@ function float(x, y, text, color, size, life = 1.1, vy = -60) { floaters.push({ 
 
 function spawn() {
   const z = scene(), isBoss = isBossStage();
-  const kind = isBoss ? 'boss' : z.monsters[(S.stage + S.kill) % z.monsters.length];
+  const kind = monKind(isBoss);
   mon = new Actor(kind, MON_X); mon.hp = mon.maxHp = monMaxHp(isBoss); mon.alpha = 0; mon.boss = isBoss;
   mon.name = MON_NAMES[kind];
   bossTimer = isBoss ? RULES.bossTime : 0; monTimer = 1.2;
@@ -276,7 +312,13 @@ function kill() {
   if (xpSinceFloat >= 1) { const x = Math.floor(xpSinceFloat); xpSinceFloat -= x; float(hero.x, GROUND - 336, `+${x} XP`, '#7fd0ff', 20, 1.4, -40); }
   if (S.hp > hpBefore) float(hero.x, GROUND - 312, `+${S.hp - hpBefore} HP`, '#7ee08f', 18, 1.2, -40);
   if (m.boss) enterZone();
-  if (k.drop) { const it = IT.byId[k.drop]; log(`The ${m.name} dropped <b>${it.name}</b>. It's in your bag.`); setTimeout(() => toast(`Found <b>${it.name}</b>! It's in your bag.`, 3600), 1400); emit(); }
+  if (k.drop) {
+    const it = IT.byId[k.drop], kept = k.kept.includes(k.drop);
+    float(m.x, GROUND - 350, it.name, IT.RARITY[it.rarity], 20, 2, -30);
+    log(`The ${m.name} dropped <b>${it.name}</b>. ${kept ? "It's in your bag." : 'Beat the next boss or finish the session to keep it.'}`);
+    setTimeout(() => toast(kept ? `Found <b>${it.name}</b>! It's in your bag.` : `Picked up <b>${it.name}</b>! Beat the next boss or finish your session to keep it.`, 4200), 1400);
+    emit();
+  } else if (k.kept.length) { log(`Kept ${k.kept.map(id => `<b>${IT.byId[id].name}</b>`).join(', ')}. It's in your bag.`); emit(); }
   renderHud(); renderWaves();
   burst(m.x, GROUND - 60, '#e8c26a', 14);
   m.play('death', { fps: 9, loop: false, onEnd: () => setTimeout(() => { m.gone = true; }, 450) });
@@ -296,12 +338,12 @@ function heroDies() {
     log('A <b>Scroll of Second Wind</b> kept you on your feet.'); toast('A <b>Scroll of Second Wind</b> kept you on your feet.');
     renderHud(); save(); emit(); return;
   }
-  const { lost, from } = applyDeath();
+  const { lost, from, lostLoot } = applyDeath();
   down = RULES.downTime; busy = true; bossTimer = 0;
   hero.play('death', { fps: 9, loop: false });
   dismissMon(); shake = 6;
-  log(`<b>Defeated</b> on ${stageName(from)}${lost ? ` · lost <span class="g">${fmt(lost)} unbanked gold</span>` : ''} · back to ${stageName(S.stage)}`);
-  showDown(lost, from);
+  log(`<b>Defeated</b> on ${stageName(from)}${lost ? ` · lost <span class="g">${fmt(lost)} unbanked gold</span>` : ''}${lostLoot.length ? ` and <b>${lostLoot.map(id => IT.byId[id].name).join(', ')}</b>` : ''} · back to ${stageName(S.stage)}`);
+  showDown(lost, from, lostLoot);
   renderHud(); renderWaves();
 }
 function revive(full) {
@@ -364,10 +406,10 @@ function stopStudy(endAt = Date.now()) {
   if (!S.session) return;
   if (studying() && endAt > S.simUntil) syncLive();
   const s = S.session, banked = S.unbanked;
-  S.gold += banked; S.unbanked = 0;
+  S.gold += banked; S.unbanked = 0; bankLoot();
   const detail = { sec: s.sec, label: s.label, xp: Math.round(s.sec * RULES.xpPerMin / 60), banked: (s.banked || 0) + banked,
     levelFrom: s.lvl0 ?? S.level, levelTo: S.level, points: S.points, stageFrom: s.stage0 ?? S.stage, stageTo: S.stage,
-    bestFrom: s.best0 ?? S.best, best: S.best, bosses: s.bosses || 0, drops: s.drops || [], falls: s.falls || 0, saved: s.saved || 0,
+    bestFrom: s.best0 ?? S.best, best: S.best, bosses: s.bosses || 0, drops: s.drops || [], sold: s.sold || [], falls: s.falls || 0, saved: s.saved || 0,
     sage: S.sage, today: S.days[dayKey()] || 0, week: weekSec(), saved_: s.sec >= 60 };
   if (s.sec >= 60) S.sessions.unshift({ start: s.startedAt, end: endAt, sec: Math.round(s.sec), label: s.label,
     stage: S.stage, bosses: s.bosses || 0, gold: detail.banked, falls: s.falls || 0 });
@@ -410,7 +452,7 @@ function logPast({ minutes, date, label = '' }) {
   if ((S.days[date] || 0) + sec > RULES.dayCapSec) return { error: `That would be more than ${RULES.dayCapSec / 3600} hours on ${date}. Check the numbers?` };
   if (studying()) syncLive();
   const levels = creditStudy(sec, { date }), r = simulate(sec), banked = S.unbanked;
-  S.gold += banked; S.unbanked = 0;
+  S.gold += banked; S.unbanked = 0; if (!studying()) bankLoot();
   const end = date === today ? Date.now() : new Date(date + 'T20:00').getTime();
   S.sessions.unshift({ start: end - sec * 1000, end, sec, label: label.trim(), logged: true });
   S.sessions.sort((a, b) => b.end - a.end); S.sessions.length = Math.min(S.sessions.length, 100);
@@ -477,7 +519,7 @@ function payDuel(gold, items) {   // returns the items that didn't fit in the ba
 // A random piece of gear the hero can wear now or within a level (boss drops, Sealed Chests).
 function grantRandomGear() {
   if (!bagFree()) return null;
-  const pool = IT.GEAR.filter(g => g.lv <= S.level + 1);
+  const pool = IT.GEAR.filter(g => !g.from && g.lv <= S.level + 1);
   const it = pool[Math.floor(Math.random() * pool.length)];
   return it && addToBag(it.id) ? it.id : null;
 }
@@ -486,7 +528,7 @@ function mondayKey(d = new Date()) { const x = new Date(d); x.setDate(x.getDate(
 function shopStock() {
   let seed = [...mondayKey()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
-  const pool = IT.GEAR.slice();
+  const pool = IT.GEAR.filter(g => !g.from);
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   return pool.slice(0, RULES.shopSize).sort((a, b) => a.lv - b.lv || a.price - b.price).map(g => IT.byId[g.id]);
 }
@@ -694,8 +736,9 @@ function renderHud() {
   if ($('hpBar')) { $('hpBar').style.width = (100 * S.hp / maxHp()) + '%'; $('hpBar').classList.toggle('low', S.hp / maxHp() < .3); }
   set('hp', S.hp); set('hpMax', maxHp());
   set('power', power()); set('gold', fmt(S.gold));
-  set('unbanked', S.unbanked ? `+${fmt(S.unbanked)} unbanked` : 'none unbanked');
-  if ($('unbanked')) $('unbanked').classList.toggle('some', S.unbanked > 0);
+  const n = S.loot.length, carry = n ? ` · ${n} item${n === 1 ? '' : 's'}` : '';
+  set('unbanked', S.unbanked || n ? `+${fmt(S.unbanked)} unbanked${carry}` : 'none unbanked');
+  if ($('unbanked')) $('unbanked').classList.toggle('some', S.unbanked > 0 || n > 0);
 }
 function renderWaves() {
   const w = waveNow(), wall = S.farm && zoneOf(S.farm) === zoneNow() ? waveOf(S.farm) : 0;
@@ -714,8 +757,9 @@ function renderStats() {
   set('respecCost', respecCost());
 }
 document.addEventListener('click', e => { const b = e.target.closest('#stats button[data-stat]'); if (b) spendPoint(b.dataset.stat); });
-function showDown(lost, from) {
-  set('downMsg', `${lost ? `Lost ${fmt(lost)} unbanked gold · ` : ''}back to ${stageName(S.stage)}`);
+function showDown(lost, from, lostLoot = []) {
+  const what = [lost ? `${fmt(lost)} unbanked gold` : '', ...lostLoot.map(id => IT.byId[id].name)].filter(Boolean);
+  set('downMsg', `${what.length ? `Lost ${what.join(', ')} · ` : ''}back to ${stageName(S.stage)}`);
   set('downT', RULES.downTime);
   if ($('down')) $('down').classList.add('show');
   else toast(`Defeated on ${stageName(from)}. Back to ${stageName(S.stage)}.`, 4000);
@@ -763,6 +807,9 @@ function loadSave() {
     S.walls = S.walls.filter(w => IT.WALLS.some(x => x.id === w)); if (!S.walls.includes('town')) S.walls.unshift('town');
     if (!S.walls.includes(S.wall)) S.wall = 'town';
     if (!S.duels || typeof S.duels !== 'object') S.duels = {};
+    S.loot = (Array.isArray(S.loot) ? S.loot : []).filter(id => IT.byId[id]);
+    S.tally = Object.assign({ bosses: 0, drops: 0, epics: 0, duelWins: 0 }, S.tally);
+    if (!S.badges || typeof S.badges !== 'object') S.badges = {};
     gbCache = null;
     if (!studying()) S.hp = maxHp();   // rested while away
     if (!(S.hp > 0)) S.hp = Math.round(maxHp() * RULES.reviveHp);   // closed the tab while down

@@ -446,3 +446,14 @@ canvas#battle { width: 100%; height: auto; }
 a.trow, a.mrow, a.pod { color: inherit; text-decoration: none; }
 a.trow:not(.thead):hover { background: #ffffff08; } a.trow.me:hover { background: #2a2418; } a.mrow:hover { border-color: #3a3d4c; }
 @media (max-width: 1100px) { .shop-walls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* badges */
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.badge-cell { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; padding: 12px 8px; border-radius: 12px; background: var(--panel-2); border: 1px solid #2c2e3a; }
+.badge-cell b { font-size: 12.5px; } .badge-cell small { font-size: 11px; color: var(--dim); line-height: 1.35; }
+.badge-cell.off b { color: var(--dim); }
+.badge-medal { width: var(--s); height: var(--s); border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: radial-gradient(circle at 50% 35%, #3a2f1c, #1b1610 70%); border: 2px solid #c9a24e; box-shadow: 0 0 0 3px #1b1610, 0 0 0 4px #5a4a2c, 0 4px 14px #0008; }
+.badge-medal img { width: 62%; height: 62%; image-rendering: pixelated; }
+.badge-medal.off { background: #15161c; border-color: #3a3d4c; box-shadow: 0 0 0 3px #121319, 0 0 0 4px #262833; }
+.badge-medal.off img { filter: grayscale(1) brightness(.55); opacity: .7; }

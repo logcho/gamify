@@ -380,7 +380,8 @@
     const ev = [];
     if (lv) ev.push(['assets/icons/upgrade.svg', `Level ${d.levelTo}. ${lv * G.RULES.pointsPerLevel} new stat points${d.points > lv * G.RULES.pointsPerLevel ? ` (${d.points} waiting in total)` : ''}.`]);
     if (d.bosses) ev.push(['assets/icons/magic-swirl.svg', `Beat ${d.bosses === 1 ? 'a boss' : d.bosses + ' bosses'}${zTo > zFrom ? ` and moved on to zone ${zTo + 1}` : ''}.`]);
-    for (const id of d.drops) ev.push([I.icon(I.byId[id].icon), `Found <b>${esc(I.byId[id].name)}</b> on a boss. Equip it from your <a href="#inventory" data-close>inventory</a>.`]);
+    for (const id of d.drops) ev.push([I.icon(I.byId[id].icon), `Found <b>${esc(I.byId[id].name)}</b>${I.byId[id].from ? ', a monster trophy' : ''}. Equip it from your <a href="#inventory" data-close>inventory</a>.`]);
+    for (const [id, g] of d.sold) ev.push([I.icon(I.byId[id].icon), `Found <b>${esc(I.byId[id].name)}</b>, but your bag was full, so it sold for ${num(g)} gold.`]);
     if (d.saved) ev.push([I.icon('I_Scroll'), `A Scroll of Second Wind saved you${d.saved > 1 ? ` ${d.saved} times` : ''}.`]);
     if (d.falls) ev.push(['assets/icons/dragon-head.svg', `Fell ${d.falls === 1 ? 'once' : d.falls + ' times'}. Stat points or better gear will help.`]);
     if (d.sage) ev.push([I.icon('P_Yellow01'), "Your Sage's Draught added 25% to the gold. It's worn off now."]);
