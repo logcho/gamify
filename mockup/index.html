@@ -18,7 +18,12 @@
 <!-- ============ log in / sign up (only when the leaderboard is connected and nobody's signed in) ============ -->
 <div class="login" id="loginScreen" hidden>
   <section class="login-art">
-    <div class="sky"></div><div class="clouds"></div><div class="sea"></div><div class="far"></div><div class="shade"></div>
+    <!-- scenes that crossfade every few seconds; the hero changes outfit with each one (app.js) -->
+    <div class="phase on" data-ground="77"><div class="sky"></div><div class="clouds"></div><div class="sea"></div><div class="far"></div></div>
+    <div class="phase scene-forest" data-ground="77"></div>
+    <div class="phase scene-town" data-ground="77"></div>
+    <div class="phase scene-yard" data-ground="77"></div>
+    <div class="shade"></div>
     <div class="login-hero" id="loginHero"></div>
     <div class="login-copy">
       <div class="logo">Hoursworn</div>

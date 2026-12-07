@@ -288,13 +288,18 @@ canvas#battle { width: 100%; height: auto; }
 .login { min-height: 100vh; display: flex; flex-wrap: wrap; }
 .login-art { flex: 999 1 560px; position: relative; min-height: 760px; overflow: hidden; }
 .login-art > div { position: absolute; image-rendering: pixelated; }
-.login-art .sky { inset: 0; background: url(assets/bg/cliffs/sky.png) repeat-x 0 0/auto 100%; }
-.login-art .clouds { left: 0; right: 0; top: -9%; height: 77.6%; background: url(assets/bg/cliffs/clouds.png) repeat-x 0 0/auto 100%; animation: drift 120s linear infinite; }
-.login-art .sea { left: 0; right: 0; top: 68.4%; height: 31.6%; background: url(assets/bg/cliffs/sea.png) repeat-x 0 0/auto 100%; }
-.login-art .far { left: 0; right: 0; top: 63.8%; height: 36.2%; background: url(assets/bg/cliffs/far-grounds.png) repeat-x 30% 0/auto 100%; }
+.login-art .phase .sky { inset: 0; background: url(assets/bg/cliffs/sky.png) repeat-x 0 0/auto 100%; }
+.login-art .phase .clouds { left: 0; right: 0; top: -9%; height: 77.6%; background: url(assets/bg/cliffs/clouds.png) repeat-x 0 0/auto 100%; animation: drift 120s linear infinite; }
+.login-art .phase .sea { left: 0; right: 0; top: 68.4%; height: 31.6%; background: url(assets/bg/cliffs/sea.png) repeat-x 0 0/auto 100%; }
+.login-art .phase .far { left: 0; right: 0; top: 63.8%; height: 36.2%; background: url(assets/bg/cliffs/far-grounds.png) repeat-x 30% 0/auto 100%; }
 @keyframes drift { to { background-position-x: -1600px; } }
 .login-art .shade { inset: 0; background: linear-gradient(180deg, #0d0e13bf, #0d0e131a 45%, #0d0e138c); }
-.login-hero { left: 0; right: 0; top: 77%; transform: translateY(-100%); display: flex; justify-content: center; padding-right: 20%; }
+.login-art .phase { inset: 0; opacity: 0; transition: opacity 1.8s ease; }
+.login-art .phase.on { opacity: 1; }
+.login-art .phase > div { position: absolute; }
+.login-hero { left: 0; right: 0; top: 77%; transform: translateY(-100%); display: flex; justify-content: center; padding-right: 20%; transition: top 1.8s ease; }
+.login-hero > .spr-box { transition: opacity .7s ease; }
+.login-hero.out > .spr-box { opacity: 0; }
 #loginScreen:not([hidden]) ~ .toast, #loginScreen:not([hidden]) ~ .levelup { display: none; }
 .login-copy { left: 56px; top: 48px; right: 56px; display: flex; flex-direction: column; gap: 18px; max-width: 560px; }
 .login-copy .logo { font-size: 24px; }
@@ -399,3 +404,28 @@ canvas#battle { width: 100%; height: auto; }
 .ibox-btn .tick { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; background: var(--gold); color: #15120a; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .duel-send { border-top: 1px solid var(--line); padding-top: 16px; }
 .drow { display: flex; align-items: center; gap: 10px; font-size: 13px; } .drow b { font-weight: 600; }
+
+/* phones: one swipeable nav row, battle HUD above the scene, roomier grids, a shorter login art */
+@media (max-width: 760px) {
+  .top { padding: 10px 0 0; gap: 6px 12px; }
+  .top .logo { padding-left: 16px; font-size: 20px; } .top-right { padding-right: 16px; }
+  .top nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 20px; padding: 0 16px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .top nav::-webkit-scrollbar { display: none; }
+  .top nav a { flex: none; padding: 6px 0 10px; }
+
+  .world { display: flex; flex-direction: column; }
+  .world .hud { position: static; order: -1; width: auto; border-radius: 0; border-width: 0 0 1px; box-shadow: none; padding: 8px 12px 8px 8px; }
+  canvas#battle { height: 200px; object-fit: cover; }
+
+  .derived-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
+  .hstat { gap: 10px; padding: 10px 12px; } .hstat .ic { width: 40px; height: 40px; } .hstat .v b { font-size: 22px; }
+  .wardrobe, .shop-looks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .totals-row { width: 100%; } .totals-row > * { flex: 1 1 calc(50% - 6px); }
+  .yard { height: 340px; } .yard-name { font-size: 26px; }
+
+  .login-art { min-height: 640px; }
+  .login-copy { left: 20px; right: 20px; top: 28px; gap: 12px; } .login-copy h1 { font-size: 32px; } .login-copy p { font-size: 15px; }
+  .login-art .steps { display: none; }
+  .login-hero { padding-right: 0; top: 86% !important; } .login-hero > .spr-box { scale: .5; transform-origin: bottom center; }
+  .login-form { padding: 32px 20px 40px; border-left: 0; border-top: 1px solid var(--line); }
+}

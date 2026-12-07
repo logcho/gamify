@@ -23,7 +23,7 @@
   function route() {
     const login = window.LEADERBOARD && LEADERBOARD.needsLogin;
     el('loginScreen').hidden = !login; el('app').hidden = login;
-    if (login) { el('loginHero').innerHTML = heroSprite('wanderer', { w: 648, h: 470, size: 4, ground: 0 }); return; }
+    loginShow(login); if (login) return;
     const h = location.hash.slice(1);
     view = VIEWS.includes(h) ? h : 'study';
     if (view === 'inventory' && prevView !== 'inventory') selected = null;
@@ -32,9 +32,28 @@
     document.querySelectorAll('.view').forEach(v => v.hidden = v.dataset.view !== view);
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + view));
     render();
+    const on = document.querySelector('#nav a.on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - 16;   // phones: keep the current tab in view
     scrollTo(0, 0);
   }
   let prevView = '';
+  // Login art: every few seconds the scene crossfades to the next one and the hero comes back in another outfit.
+  const LOGIN_LOOKS = ['wanderer', 'knight', 'ronin', 'sellsword', 'queen', 'king'];
+  let loginTimer = null, loginStep = 0;
+  function loginPaint() {
+    const phases = [...document.querySelectorAll('#loginScreen .phase')], p = phases[loginStep % phases.length], hero = el('loginHero');
+    phases.forEach(x => x.classList.toggle('on', x === p));
+    hero.style.top = p.dataset.ground + '%';
+    hero.innerHTML = heroSprite(LOGIN_LOOKS[loginStep % LOGIN_LOOKS.length], { w: 648, h: 470, size: 4, ground: 0 });
+  }
+  function loginShow(on) {
+    if (!on) { clearInterval(loginTimer); loginTimer = null; return; }
+    if (!el('loginHero').firstChild) loginPaint();
+    if (loginTimer || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    loginTimer = setInterval(() => {
+      const hero = el('loginHero'); hero.classList.add('out');
+      setTimeout(() => { loginStep++; loginPaint(); void hero.offsetWidth; hero.classList.remove('out'); }, 700);   // reflow first so the new outfit fades in
+    }, 7000);
+  }
   addEventListener('hashchange', route);
   // Jump to Study right after signing in (not on a token refresh or a rename), unless they were heading somewhere.
   let wasSignedIn = !!(window.LEADERBOARD && LEADERBOARD.auth);
