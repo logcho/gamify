@@ -16,6 +16,8 @@
 | Outfit: Wandering Monk (`assets/skins/martial-hero-2`) – Martial Hero 2 | Luiz Melo | CC0 | https://luizmelo.itch.io/martial-hero-2 |
 | Outfit: Warlock (`assets/skins/evil-wizard-2`) – Evil Wizard 2 | Luiz Melo | CC0 | https://luizmelo.itch.io/evil-wizard-2 |
 | Outfit: Archmage (`assets/skins/wizard`) – Wizard Pack | Luiz Melo | CC0 | https://luizmelo.itch.io/wizard-pack |
+| Secret outfit: Blue Witch (`assets/skins/blue-witch`, frames re-laid side by side) – Witches Pack | 9E0 | Free; commercial use allowed, no reselling the assets | https://9e0.itch.io/witches-pack |
+| Secret outfit: Meow Knight (`assets/skins/meow-knight`, frames re-laid side by side) – Cute Legends: Cat Heroes | 9E0 | Free; commercial use allowed, no redistributing the pack | https://9e0.itch.io/cute-legends-cat-heroes |
 | Outfit: Hero Knight (`assets/skins/hero-knight`) – Hero Knight | Luiz Melo | CC0 | https://luizmelo.itch.io/hero-knight |
 | Outfit: Ronin (`assets/skins/martial-hero`) – Martial Hero | Luiz Melo | CC0 | https://luizmelo.itch.io/martial-hero |
 | Item icons (`assets/items`) – 496 pixel art icons for medieval/fantasy RPG | Henrique Lazarini (7Soul1) | CC0 | https://opengameart.org/node/39455 |

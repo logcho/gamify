@@ -60,6 +60,7 @@ window.ITEMS = (() => {
   // and gold add like gear. Perks only help the battle; nothing raises XP, so the level board stays about study time.
   // `earn` outfits can't be bought: 'hours' needs that many hours worked, 'week' a weekly win on a group board,
   // 'streak' that many days in a row (best run ever), 'duels' that many duel wins.
+  // `secret` outfits are easter eggs: never in the shop, and only in the wardrobe once found (game.js, findSecret).
   const OUTFITS = [
     { id: 'wanderer', cx: 79, name: 'Wanderer', how: 'Your starting look', price: 0, perk: {}, dir: 'hero', fw: 162, fh: 162, foot: 112, scale: 3.4, big: 1,
       anims: { idle: ['idle', 10], attack1: ['attack1', 7], attack3: ['attack3', 8], take_hit: ['take_hit', 3], run: ['run', 8], death: ['death', 7] } },
@@ -81,6 +82,10 @@ window.ITEMS = (() => {
       anims: { idle: ['Idle', 8], attack1: ['Attack1', 8], attack3: ['Attack2', 8], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 7] } },
     { id: 'archmage', cx: 106, name: 'Archmage', how: 'Earned at 250 hours worked', earn: { hours: 250 }, perk: { dmgPct: 0.12, gold: 0.1 }, dir: 'skins/wizard', fw: 231, fh: 190, foot: 140, scale: 2.15, big: 1.55,
       anims: { idle: ['Idle', 6], attack1: ['Attack1', 8], attack3: ['Attack2', 8], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 7] } },
+    { id: 'meowknight', cx: 26, name: 'Meow Knight', how: 'A secret: start a work session called "meow"', secret: true, perk: { spd: 0.08, gold: 0.08 }, dir: 'skins/meow-knight', fw: 52, fh: 28, foot: 26, scale: 6.5, big: 0.4,
+      anims: { idle: ['Idle', 6], attack1: ['Attack1', 4], attack3: ['Attack2', 10], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 6] } },
+    { id: 'bluewitch', cx: 87, name: 'Blue Witch', how: 'A secret: be working at the witching hour, 3 to 4 in the morning', secret: true, perk: { dmgPct: 0.08, crit: 0.05 }, dir: 'skins/blue-witch', fw: 174, fh: 50, foot: 48, scale: 4.2, big: 0.55,
+      anims: { idle: ['Idle', 6], attack1: ['Attack1', 9], attack3: ['Attack2', 5], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 12] } },
   ];
 
   // Dyes tint the hero (any outfit). Looks only.

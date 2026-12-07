@@ -179,7 +179,7 @@
       return `<button class="cell r-${it.rarity || 'Common'} ${selected && selected.i === i ? 'sel' : ''} ${hide ? 'dim-out' : ''}" data-cell="${i}" title="${esc(it.name)}">
         <img src="${I.icon(it.icon)}" alt="${esc(it.name)}">${b.n > 1 ? `<span class="ct">${b.n}</span>` : ''}${b.fresh ? '<span class="new">NEW</span>' : ''}</button>`;
     }).join('');
-    el('wardrobe').innerHTML = I.OUTFITS.map(o => {
+    el('wardrobe').innerHTML = I.OUTFITS.filter(o => !o.secret || S.looks.includes(o.id)).map(o => {
       const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
       const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? [G.earnProgress(o).short, 'dim'] : [`Shop · ${num(o.price)}`, 'dim'];
       return `<button class="look ${on ? 'on' : ''} ${have ? '' : 'locked'}" data-look="${o.id}">${heroSprite(o.id, { w: 124, h: 106, size: 1.25, dye: on ? S.dye : 'none' })}<b>${o.name}</b><small class="perk">${I.perkText(o) || 'No perk'}</small><small class="${state[1]}">${state[0]}</small></button>`;
@@ -268,7 +268,7 @@
         <div class="ef">${I.effect(it)}</div>
         <div class="row" style="justify-content:space-between;gap:6px"><span class="req ${locked ? 'bad' : ''}">${locked ? `Needs level ${it.lv}` : owned ? `You have ${owned}` : `Level ${it.lv}+`}</span>${buyBtn('gear', it.id, it.price, { locked: locked && 'Locked' })}</div></div>`;
     }).join('');
-    el('shopLooks').innerHTML = I.OUTFITS.map(o => {
+    el('shopLooks').innerHTML = I.OUTFITS.filter(o => !o.secret).map(o => {
       const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
       let btn;
       if (on) btn = '<button class="btn sm goldline" disabled>Wearing</button>';

@@ -400,6 +400,8 @@ function startStudy(label = '') {
   if (!S.session) { S.session = { startedAt: Date.now(), sec: 0, label: label.trim(), running: true, lvl0: S.level, stage0: S.stage, best0: S.best }; log(`Started working${S.session.label ? ` <b>${escHtml(S.session.label)}</b>` : ''}. To battle!`); }
   else { S.session.running = true; if (label.trim()) S.session.label = label.trim(); log('Back to work.'); }
   S.simUntil = Date.now(); save(); emit();
+  if (/\bmeow\b/i.test(S.session.label)) setTimeout(() => findSecret('meowknight'), 1200);
+  witchingHour();
 }
 function pauseStudy() { if (!studying()) return; syncLive(); S.session.running = false; log('Paused. The hero rests.'); save(); emit(); }
 function stopStudy(endAt = Date.now()) {
@@ -565,7 +567,7 @@ function buy(kind, id) {
     if (!addToBag(id)) return { error: 'Your bag is full. Sell something first.' };
     S.gold -= it.price; log(`Bought <b>${it.name}</b> for <span class="g">${fmt(it.price)} gold</span>.`);
   } else if (kind === 'outfit') {
-    const o = IT.OUTFITS.find(x => x.id === id); if (!o) return { error: 'Not for sale.' };
+    const o = IT.OUTFITS.find(x => x.id === id); if (!o || o.secret) return { error: 'Not for sale.' };
     if (S.looks.includes(id)) return { error: 'You already have it.' };
     if (o.earn) { if (!lookUnlocked(o)) return { error: o.how + '.' }; }
     else { if (S.gold < o.price) return { error: `Needs ${fmt(o.price)} banked gold.` }; S.gold -= o.price; }
@@ -632,6 +634,16 @@ function useItem(i) {
   } else if (it.id === 'secondwind') return { error: 'It works by itself: it saves you the next time you would fall.' };
   takeFromBag(it.id); renderHud(); save(); emit(); return {};
 }
+// Easter eggs: secret outfits that are never for sale. Finding one adds it to the wardrobe.
+function findSecret(id) {
+  const o = IT.OUTFITS.find(x => x.id === id);
+  if (!o || !o.secret || S.looks.includes(id)) return;
+  S.looks.push(id); log(`You found a secret outfit: <b>${o.name}</b>!`);
+  toast(`You found a secret outfit: <b>${o.name}</b>! Wear it from your Inventory.`, 6000);
+  save(); emit();
+}
+const witchingHour = () => { if (studying() && new Date().getHours() === 3) findSecret('bluewitch'); };
+setInterval(witchingHour, 30e3);
 function setOutfit(id) {
   const o = IT.OUTFITS.find(x => x.id === id);
   if (!o || !S.looks.includes(id)) return { error: "You don't have that outfit yet." };
