@@ -42,6 +42,7 @@ const S = {
   // gear and looks (items.js): equipped item ids by slot, the bag ([{ id, n, fresh }]), owned outfits and dyes
   gear: { weapon: null, helm: null, armor: null, boots: null, charm: null, charm2: null },
   bag: [], looks: ['wanderer'], outfit: 'wanderer', dyes: ['none'], dye: 'none',
+  walls: ['town'], wall: 'town',   // owned profile wallpapers and the one showing
   sage: false,      // Sage's Draught: +25% gold until the end of the current (or next) session
   wonWeek: '',      // the Monday of the first week this player won a group board (unlocks The Queen)
   duels: {},        // stakes this browser put into duels (duels.js): id -> { gold, item, done }
@@ -514,6 +515,11 @@ function buy(kind, id) {
     if (S.dyes.includes(id)) return { error: 'You already have it.' };
     if (S.gold < d.price) return { error: `Needs ${fmt(d.price)} banked gold.` };
     S.gold -= d.price; S.dyes.push(id); log(`Bought the <b>${d.name}</b> dye.`);
+  } else if (kind === 'wall') {
+    const w = IT.WALLS.find(x => x.id === id); if (!w || !w.price) return { error: 'Not for sale.' };
+    if (S.walls.includes(id)) return { error: 'You already have it.' };
+    if (S.gold < w.price) return { error: `Needs ${fmt(w.price)} banked gold.` };
+    S.gold -= w.price; S.walls.push(id); log(`Bought the <b>${w.name}</b> profile wallpaper.`);
   } else return { error: 'Not for sale.' };
   renderHud(); save(); emit(); return {};
 }
@@ -577,6 +583,10 @@ function setOutfit(id) {
 function setDye(id) {
   if (!S.dyes.includes(id)) return { error: "You don't have that dye yet." };
   S.dye = id; save(); emit(); return {};
+}
+function setWall(id) {
+  if (!S.walls.includes(id)) return { error: "You don't have that wallpaper yet." };
+  S.wall = id; save(); emit(); return {};
 }
 // Called by the leaderboard when this player finished a past week first on a group board.
 function markWeekWon(week) {
@@ -749,6 +759,9 @@ function loadSave() {
     if (!S.looks.includes(S.outfit)) S.outfit = 'wanderer';
     if (!S.dyes.includes('none')) S.dyes.unshift('none');
     if (!S.dyes.includes(S.dye)) S.dye = 'none';
+    if (!Array.isArray(S.walls)) S.walls = ['town'];
+    S.walls = S.walls.filter(w => IT.WALLS.some(x => x.id === w)); if (!S.walls.includes('town')) S.walls.unshift('town');
+    if (!S.walls.includes(S.wall)) S.wall = 'town';
     if (!S.duels || typeof S.duels !== 'object') S.duels = {};
     gbCache = null;
     if (!studying()) S.hp = maxHp();   // rested while away
@@ -780,7 +793,7 @@ window.GAME = {
   S, RULES, STATS, perk, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
-  shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, lookUnlocked, markWeekWon, clearFresh,
+  shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, setWall, lookUnlocked, markWeekWon, clearFresh,
   bagFree, slotOpen, countInBag, outfitOf, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
 };

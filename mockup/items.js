@@ -76,6 +76,17 @@ window.ITEMS = (() => {
     { id: 'shadow', name: 'Shadow', price: 1500, filter: 'grayscale(.7) brightness(.75)', swatch: '#2c2e3a' },
   ];
 
+  // Profile wallpapers: the backdrop behind your hero on your profile, which other players see too. Looks only.
+  const WALLS = [
+    { id: 'town', name: 'Town at dusk', price: 0, scene: 'scene-town', filter: '' },
+    { id: 'forest', name: 'Deep forest', price: 2000, scene: 'scene-forest', filter: '' },
+    { id: 'cliffs', name: 'Sea cliffs', price: 2500, scene: 'scene-cliffs', filter: '' },
+    { id: 'yard', name: 'Graveyard', price: 3000, scene: 'scene-yard', filter: '' },
+    { id: 'frostwood', name: 'Frozen wood', price: 4500, scene: 'scene-forest', filter: 'hue-rotate(185deg) saturate(.8) brightness(1.1)' },
+    { id: 'bloodmoon', name: 'Blood moon', price: 6000, scene: 'scene-yard', filter: 'hue-rotate(60deg) saturate(1.4)' },
+  ];
+  const wallOf = id => WALLS.find(w => w.id === id) || WALLS[0];
+
   const byId = {};
   for (const g of GEAR) byId[g.id] = { ...g, kind: 'gear' };
   for (const s of SUPPLIES) byId[s.id] = { ...s, kind: 'supply' };
@@ -94,5 +105,5 @@ window.ITEMS = (() => {
       p.spd && `+${Math.round(p.spd * 100)}% attack speed`, p.crit && `+${Math.round(p.crit * 100)}% crit`,
       p.gold && `+${Math.round(p.gold * 100)}% gold`].filter(Boolean).join(' · ');
   }
-  return { perkText, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, byId, icon, effect, BAG_SIZE: 30 };
+  return { perkText, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, byId, icon, effect, BAG_SIZE: 30 };
 })();

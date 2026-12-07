@@ -2,11 +2,57 @@
 // It also finishes a password reset when someone comes back from the reset email. Load after leaderboard.js.
 (() => {
   const $ = id => document.getElementById(id);
-  const G = GAME, S = GAME.S, L = () => window.LEADERBOARD;
+  const G = GAME, S = GAME.S, I = ITEMS, L = () => window.LEADERBOARD;
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const hrs = sec => { const h = sec / 3600; return h >= 10 ? Math.round(h) + 'h' : h >= 1 ? h.toFixed(1) + 'h' : Math.round(sec / 60) + 'm'; };
   let msg = '', err = '', busy = false;
+  let card = { uid: null, data: null, err: '' };   // another player's profile (#profile/<id>), fetched once per visit
+
+  // The banner: wallpaper, hero, name and four numbers. The same for your profile and anyone else's.
+  function banner({ name, level, outfit, dye, wall, studying, sub, stats }) {
+    const w = I.wallOf(wall), o = G.outfitOf(outfit);
+    return `<section class="profile-banner"><div class="pb-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></div><div class="shade"></div>
+        <div class="pb-inner">
+          <div class="pb-hero">${heroSprite(outfit, { w: 200, h: 210, size: 2.2, ground: 4, dye, fight: studying })}</div>
+          <div class="stack-s pb-name"><span class="kicker">Level ${level} · ${esc(o.name)} outfit</span><span class="pb-title">${esc(name)}</span>
+            <span class="small" style="color:#c9c2b4">${studying ? '<b class="good">Working now</b> · ' : ''}${sub}</span></div>
+          <div class="pb-stats">${stats.map(([v, l]) => `<div class="pb-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
+        </div>
+      </section>`;
+  }
+  const otherId = () => { const m = location.hash.match(/^#profile\/([0-9a-f-]{36})$/i), lb = L(); return m && !(lb && lb.auth && lb.auth.user.id === m[1]) ? m[1] : null; };
+  async function loadCard(uid) {
+    card = { uid, data: null, err: '' };
+    try {
+      const rows = await L().rpc('profile_card', { uid, week_start: G.mondayKey(), today: G.dayKey() });
+      if (card.uid !== uid) return;
+      card.data = rows && rows[0]; if (!card.data) card.err = 'No player with that profile.';
+    } catch (e) { if (card.uid === uid) card.err = e.message; }
+    render();
+  }
+  function renderOther(root, uid, lb) {
+    const back = `<a href="#board" class="small">← Back to the leaderboard</a>`;
+    if (!lb || !lb.auth) { root.innerHTML = `<div class="stack-s">${back}<h1>Player profile</h1></div><div class="panel empty-note"><h2>Sign in to see profiles</h2><p>Profiles are for players on the boards.</p><button class="btn go" data-act="showLogin">Sign up or log in</button></div>`; return; }
+    if (card.uid !== uid) loadCard(uid);
+    const p = card.uid === uid && card.data;
+    if (!p) { root.innerHTML = `<div class="stack-s">${back}<h1>Player profile</h1></div>${card.err ? `<p class="msg err">${esc(card.err)}</p>` : '<p class="dim">Loading…</p>'}`; return; }
+    const since = p.first_day ? new Date(p.first_day + 'T12:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
+    const shared = p.groups || [];
+    root.innerHTML = `<div class="stack-s">${back}</div>` + banner({ name: p.name, level: p.level, outfit: p.outfit, dye: p.dye, wall: p.wall, studying: !!p.studying_since,
+        sub: shared.length ? `In ${shared.length === 1 ? 'a group with you' : shared.length + ' groups with you'}` : 'On the global board',
+        stats: [[hrs(p.total_seconds), 'All time'], [hrs(p.week_seconds), 'This week'], [`${p.streak} day${p.streak === 1 ? '' : 's'}`, 'Streak'], [hrs(p.today_seconds), 'Today']] }) + `
+      <div class="cols">
+        <section class="stack grow"><div class="panel"><h2>About</h2>
+          <div class="row divider-top"><span class="stack-xs grow"><b>Groups you share</b><small class="dim">${shared.length ? shared.map(esc).join(' · ') : 'None. You can see this profile because they show on the global board.'}</small></span></div>
+          ${since ? `<div class="row divider-top"><span class="stack-xs grow"><b>Working since</b><small class="dim">${esc(since)}</small></span></div>` : ''}
+          <div class="row divider-top"><span class="stack-xs grow"><b>Wallpaper</b><small class="dim">${esc(I.wallOf(p.wall).name)}</small></span><a href="#shop" class="small">Wallpapers in the shop</a></div>
+        </div></section>
+        <aside class="side"><div class="panel you"><span class="kicker">Think you can outwork them?</span>
+          <span class="small" style="color:#c9c2b4;line-height:1.55">${shared.length ? 'Challenge them to a duel: whoever works more that day takes the pot.' : 'Join a group with them to duel and compare hours on a group board.'}</span>
+          ${shared.length ? `<a class="btn go" href="#duels" data-duel="${esc(p.id)}">Challenge to a duel</a>` : ''}</div></aside>
+      </div>`;
+  }
 
   function streak() {
     let n = 0; const d = new Date();
@@ -29,7 +75,8 @@
 
   function render() {
     const root = $('profileView'); if (!root) return;
-    const lb = L(), auth = lb && lb.auth;
+    const lb = L(), auth = lb && lb.auth, uid = otherId();
+    if (uid) return renderOther(root, uid, lb);
     const head = `<div class="stack-s"><h1>Your profile</h1><p class="dim">What others see on the board, your account, and signing out.</p></div>`;
     const flash = `${msg ? `<p class="msg ok">${esc(msg)}</p>` : ''}${err ? `<p class="msg err">${esc(err)}</p>` : ''}`;
 
@@ -46,18 +93,12 @@
       return;
     }
 
-    const o = G.outfitOf(S.outfit), rank = rankCard(), st = streak();
+    const rank = rankCard(), st = streak();
     const stats = [[hrs(S.totalSec), 'All time'], [hrs(G.weekSec()), 'This week'], [`${st} day${st === 1 ? '' : 's'}`, 'Streak'], rank || [String(lb.groups.length), lb.groups.length === 1 ? 'Group' : 'Groups']];
     const groups = lb.groups.map(g => esc(g.name) + (g.is_owner ? ' (owner)' : '')).join(' · ');
     root.innerHTML = head + flash + `
-      <section class="profile-banner scene-town"><div class="shade"></div>
-        <div class="pb-inner">
-          <div class="pb-hero">${heroSprite(S.outfit, { w: 200, h: 210, size: 2.2, ground: 4, dye: S.dye, fight: G.studying() })}</div>
-          <div class="stack-s pb-name"><span class="kicker">Level ${S.level} · ${esc(o.name)} outfit</span><span class="pb-title">${esc(auth.name)}</span>
-            <span class="small" style="color:#c9c2b4">${G.studying() ? '<b class="good">Working now</b> · ' : ''}${lb.groups.length ? `In ${lb.groups.length} group${lb.groups.length === 1 ? '' : 's'}` : 'Not in a group yet'}</span></div>
-          <div class="pb-stats">${stats.map(([v, l]) => `<div class="pb-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
-        </div>
-      </section>
+      ${banner({ name: auth.name, level: S.level, outfit: S.outfit, dye: S.dye, wall: S.wall, studying: G.studying(),
+        sub: lb.groups.length ? `In ${lb.groups.length} group${lb.groups.length === 1 ? '' : 's'}` : 'Not in a group yet', stats })}
       <div class="cols">
         <section class="stack grow">
           <div class="panel">
@@ -68,6 +109,13 @@
             <label class="toggle divider-top"><span class="stack-xs grow"><b>Show my name on the global board</b><small class="dim">Off: you still count, but your name isn't listed. Group boards always show it.</small></span>
               <input type="checkbox" id="visibleBox2" ${lb.visible ? 'checked' : ''}><i></i></label>
             <div class="row divider-top"><span class="stack-xs grow"><b>Groups</b><small class="dim">${groups || 'None yet'}</small></span><a href="#groups" class="small">Manage groups</a></div>
+          </div>
+          <div class="panel">
+            <header><h2>Wallpaper</h2><a href="#shop" class="small">More in the shop</a></header>
+            <span class="dim small">The backdrop behind your hero. Anyone who opens your profile sees it.</span>
+            <div class="wall-picks">${I.WALLS.map(w => { const have = S.walls.includes(w.id);
+              return `<button class="wall-pick ${S.wall === w.id ? 'on' : ''} ${have ? '' : 'locked'}" data-pwall="${w.id}" title="${esc(w.name)}${have ? '' : ' · ' + w.price.toLocaleString() + ' gold in the shop'}">
+                <span class="wall-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></span><small>${esc(w.name)}${have ? '' : ' · ' + (w.price / 1000) + 'k'}</small></button>`; }).join('')}</div>
           </div>
           <div class="panel">
             <h2>Account</h2>
@@ -101,6 +149,9 @@
     if (f.id === 'newPassForm') { e.preventDefault(); const p = f.password.value; run(() => L().finishRecovery(p), 'New password saved. You\'re signed in.'); }
   });
   document.addEventListener('click', e => {
+    const wp = e.target.closest('[data-pwall]');
+    if (wp) { const id = wp.dataset.pwall; if (!S.walls.includes(id)) { location.hash = '#shop'; return; } G.setWall(id); const lb = L(); if (lb && lb.auth) lb.sync(true).catch(() => {}); return; }
+    const du = e.target.closest('[data-duel]'); if (du && window.DUELS) { DUELS.pick(du.dataset.duel); return; }
     const a = e.target.closest('[data-pact]'); if (!a) return;
     if (a.dataset.pact === 'startover') {
       const lb = L();
@@ -110,7 +161,7 @@
     }
     if (a.dataset.pact === 'reset') { const lb = L(); run(() => lb.sendReset(lb.auth.user.email), `Reset link sent to ${lb.auth.user.email}. Open it on this device.`); }
   });
-  addEventListener('hashchange', () => { if (location.hash !== '#profile') { msg = ''; err = ''; } });
+  addEventListener('hashchange', () => { if (location.hash !== '#profile') { msg = ''; err = ''; } if (!otherId()) card = { uid: null, data: null, err: '' }; });
   document.addEventListener('lb:auth', render);
   window.PROFILE = { render };
 })();

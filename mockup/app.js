@@ -24,7 +24,7 @@
     const login = window.LEADERBOARD && LEADERBOARD.needsLogin;
     el('loginScreen').hidden = !login; el('app').hidden = login;
     loginShow(login); if (login) return;
-    const h = location.hash.slice(1);
+    const h = location.hash.slice(1).split('/')[0];   // #profile/<id> is another player's profile
     view = VIEWS.includes(h) ? h : 'study';
     if (view === 'inventory' && prevView !== 'inventory') selected = null;
     if (prevView === 'inventory' && view !== 'inventory') G.clearFresh();
@@ -285,6 +285,12 @@
       return have ? `<span class="dye ${S.dye === d.id ? 'on' : ''}"><i style="background:${d.swatch}"></i>${d.name} <small>owned</small></span>`
         : `<button class="dye" data-buy="dye:${d.id}" ${S.gold < d.price ? 'disabled' : ''}><i style="background:${d.swatch}"></i>${d.name} <small>${num(d.price)} g</small></button>`;
     }).join('');
+    el('shopWalls').innerHTML = I.WALLS.map(w => {
+      const have = S.walls.includes(w.id), on = S.wall === w.id;
+      const btn = have ? (on ? '<button class="btn sm ghost" disabled>Showing</button>' : `<button class="btn sm" data-wall="${w.id}">Use it</button>`) : buyBtn('wall', w.id, w.price);
+      return `<div class="wallcard ${on ? 'on' : ''}"><div class="wall-prev"><div class="wall-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></div>${heroSprite(S.outfit, { w: 120, h: 96, size: 1.1, ground: 6, dye: S.dye })}</div>
+        <div class="body"><b>${w.name}</b><small class="dim">${w.price ? (have ? 'Owned' : num(w.price) + ' gold') : 'Free'}</small>${btn}</div></div>`;
+    }).join('');
     el('shopSupplies').innerHTML = I.SUPPLIES.map(it => `<div class="card sup">${ibox({ ...it, rarity: 'Common' }, 48)}
       <div class="stack-xs grow"><span class="nm" style="font-size:13px">${esc(it.name)}</span><span class="ef">${esc(it.effect)}${G.countInBag(it.id) ? ` · have ${G.countInBag(it.id)}` : ''}</span></div>${buyBtn('supply', it.id, it.price)}</div>`).join('');
     el('shopEquipped').innerHTML = I.SLOTS.filter(sl => G.slotOpen(sl.id)).map(sl => {
@@ -294,13 +300,14 @@
   }
   document.addEventListener('click', e => {
     if (view !== 'shop') return;
-    const w = e.target.closest('[data-wear]'); if (w) { G.setOutfit(w.dataset.wear); return; }
+    const w = e.target.closest('[data-wear]'); if (w) { e.preventDefault(); G.setOutfit(w.dataset.wear); return; }
+    const wl = e.target.closest('[data-wall]'); if (wl) { e.preventDefault(); G.setWall(wl.dataset.wall); return; }
     const b = e.target.closest('[data-buy]'); if (!b) return;
     const [kind, id] = b.dataset.buy.split(':');
     const r = G.buy(kind, id), m = el('shopMsg');
-    const name = kind === 'outfit' ? G.outfitOf(id).name : kind === 'dye' ? I.DYES.find(d => d.id === id).name : I.byId[id].name;
+    const name = kind === 'outfit' ? G.outfitOf(id).name : kind === 'dye' ? I.DYES.find(d => d.id === id).name : kind === 'wall' ? I.wallOf(id).name : I.byId[id].name;
     m.className = 'msg ' + (r.error ? 'err' : 'ok');
-    m.innerHTML = r.error || (kind === 'outfit' ? `<b>${name}</b> is yours. <a href="#" data-wear="${id}">Wear it now</a>` : kind === 'dye' ? `<b>${name}</b> dye is yours. Pick it in your <a href="#inventory">inventory</a>.` : `Bought <b>${esc(name)}</b>. It's in your <a href="#inventory">bag</a>.`);
+    m.innerHTML = r.error || (kind === 'outfit' ? `<b>${name}</b> is yours. <a href="#" data-wear="${id}">Wear it now</a>` : kind === 'dye' ? `<b>${name}</b> dye is yours. Pick it in your <a href="#inventory">inventory</a>.` : kind === 'wall' ? `<b>${name}</b> is yours. <a href="#" data-wall="${id}">Show it on your profile</a>` : `Bought <b>${esc(name)}</b>. It's in your <a href="#inventory">bag</a>.`);
     if (!r.error) toast(kind === 'outfit' ? `${name} is yours!` : `Bought ${esc(name)}.`);
   });
   document.addEventListener('click', e => { const w = e.target.closest('a[data-wear]'); if (w) { e.preventDefault(); G.setOutfit(w.dataset.wear); toast('Looking sharp.'); } });

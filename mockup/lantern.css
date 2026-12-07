@@ -429,3 +429,20 @@ canvas#battle { width: 100%; height: auto; }
   .login-hero { padding-right: 0; top: 86% !important; } .login-hero > .spr-box { scale: .5; transform-origin: bottom center; }
   .login-form { padding: 32px 20px 40px; border-left: 0; border-top: 1px solid var(--line); }
 }
+
+/* profile wallpapers */
+.scene-cliffs { background: url(assets/bg/cliffs/far-grounds.png) repeat-x 30% 100%/auto 36%, url(assets/bg/cliffs/sea.png) repeat-x 0 100%/auto 32%, url(assets/bg/cliffs/clouds.png) repeat-x 0 0/auto 78%, url(assets/bg/cliffs/sky.png) repeat-x 0 0/auto 100%; background-color: #7fb7a8; image-rendering: pixelated; }
+.profile-banner .pb-bg, .wall-bg { position: absolute; inset: 0; }
+.shop-walls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.wallcard { background: var(--panel); border: 1px solid #2c2e3a; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.wallcard.on { border-color: var(--gold); }
+.wall-prev { position: relative; height: 110px; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; }
+.wall-prev .spr-box { position: relative; }
+.wallcard .body { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px; } .wallcard .body b { font-size: 14px; } .wallcard .body small { font-size: 12px; }
+.wall-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.wall-pick { position: relative; height: 74px; border-radius: 10px; overflow: hidden; border: 2px solid #2c2e3a; background: #0d0e13; padding: 0; cursor: pointer; color: var(--text); font: inherit; }
+.wall-pick.on { border-color: var(--gold); } .wall-pick.locked .wall-bg { opacity: .35; filter: grayscale(.8) !important; }
+.wall-pick small { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 5px; font-size: 11px; font-weight: 600; text-align: left; background: linear-gradient(180deg, #0000, #0d0e13e6); }
+a.trow, a.mrow, a.pod { color: inherit; text-decoration: none; }
+a.trow:not(.thead):hover { background: #ffffff08; } a.trow.me:hover { background: #2a2418; } a.mrow:hover { border-color: #3a3d4c; }
+@media (max-width: 1100px) { .shop-walls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -153,7 +153,7 @@
     const S = GAME.S, days = {}, cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
     const min = GAME.dayKey(cutoff);
     for (const [d, sec] of Object.entries(S.days)) if (d >= min) days[d] = Math.round(sec);
-    const payload = { days, lvl: S.level, display_name: auth.name, look: S.outfit, studying: GAME.studying(), born: S.born || 0 };
+    const payload = { days, lvl: S.level, display_name: auth.name, look: S.outfit, studying: GAME.studying(), born: S.born || 0, tint: S.dye || 'none', backdrop: S.wall || 'town' };
     const sig = JSON.stringify(payload);
     if (!force && sig === lastPush) return;
     await rpc('report_days', payload);
@@ -265,10 +265,10 @@
     const sub = tab === 'week' ? `Hours worked · week of ${wk} · resets Monday at midnight, your time.` : tab === 'all' ? 'Hours worked, all time.' : 'Highest level reached.';
     const val = r => tab === 'level' ? `Lv ${r.level}` : hours(r[key]);
     const podium = sorted.slice(0, 3);
-    const podiumHtml = podium.length ? [1, 0, 2].filter(i => podium[i]).map(i => { const p = podium[i]; return `<div class="pod">
+    const podiumHtml = podium.length ? [1, 0, 2].filter(i => podium[i]).map(i => { const p = podium[i]; return `<a class="pod" href="#profile/${p.user_id}" title="See ${esc(p.name)}'s profile">
         ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2, fight: isStudying(p) })}
         <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>${isStudying(p) ? '<i class="live">Working now</i> · ' : ''}Level ${p.level}</small></div>
-        <div class="pod-step" style="height:${[110, 78, 56][i]}px;border-color:${RANK[i]}"><span style="color:${RANK[i]}">${i + 1}</span></div></div>`; }).join('') : '';
+        <div class="pod-step" style="height:${[110, 78, 56][i]}px;border-color:${RANK[i]}"><span style="color:${RANK[i]}">${i + 1}</span></div></a>`; }).join('') : '';
     const myIdx = sorted.findIndex(r => r.user_id === me);
     let you = '';
     if (myIdx >= 0 && tab === 'week') {
@@ -298,11 +298,11 @@
       <div class="cols">
         <section class="panel table grow">
           <div class="trow thead"><span>Rank</span><span>Hero</span><span>${tab === 'all' ? 'All time' : 'This week'}</span><span>Today</span><span>Level</span></div>
-          ${sorted.length ? sorted.map((r, i) => { const [stxt, scol] = statusOf(r), h = tab === 'all' ? r.total_seconds : r.week_seconds, ref = tab === 'all' ? sorted.reduce((m, x) => Math.max(m, x.total_seconds), 0) : sorted.reduce((m, x) => Math.max(m, x.week_seconds), 0); return `<div class="trow ${r.user_id === me ? 'me' : ''}">
+          ${sorted.length ? sorted.map((r, i) => { const [stxt, scol] = statusOf(r), h = tab === 'all' ? r.total_seconds : r.week_seconds, ref = tab === 'all' ? sorted.reduce((m, x) => Math.max(m, x.total_seconds), 0) : sorted.reduce((m, x) => Math.max(m, x.week_seconds), 0); return `<a class="trow ${r.user_id === me ? 'me' : ''}" href="#profile/${r.user_id}" title="See ${esc(r.name)}'s profile">
             <span class="rk" style="color:${RANK[i] || '#8f8a80'}">${i + 1}</span>
             <span class="who2"><b>${esc(r.name)}</b><small style="color:${scol}">${stxt}</small></span>
             <span class="hrs"><b>${hours(h)}</b><i><i style="width:${ref ? Math.max(2, 100 * h / ref) : 0}%"></i></i></span>
-            <span class="dim">${r.today_seconds ? dur(r.today_seconds) : '—'}</span><span class="dim">Lv ${r.level}</span></div>`; }).join('')
+            <span class="dim">${r.today_seconds ? dur(r.today_seconds) : '—'}</span><span class="dim">Lv ${r.level}</span></a>`; }).join('')
           : '<div class="trow empty">No one has logged hours yet. Be the first.</div>'}
         </section>
         <aside class="side">${you}${lw}${side}</aside>
@@ -315,10 +315,10 @@
     const head = `<header><h2>This week</h2><span class="dim small">Resets Monday</span></header>`;
     if (!configured || !auth) { root.innerHTML = head + `<p class="note">${configured ? 'Sign in to see how your hours compare with friends.' : 'The leaderboard turns on once Supabase is set up (see SETUP.md).'}</p>${configured ? '<button class="btn" data-act="showLogin">Sign up or log in</button>' : ''}`; return; }
     const sorted = sortRows(rows, 'week').slice(0, 5), top = sorted[0] ? sorted[0].week_seconds : 0;
-    root.innerHTML = head + `<div class="minilist">${sorted.length ? sorted.map((r, i) => `<div class="mrow ${r.user_id === auth.user.id ? 'me' : ''}">
+    root.innerHTML = head + `<div class="minilist">${sorted.length ? sorted.map((r, i) => `<a class="mrow ${r.user_id === auth.user.id ? 'me' : ''}" href="#profile/${r.user_id}">
         <span class="rk" style="color:${RANK[i] || '#6f6b64'}">${i + 1}</span>
         <span class="stack-xs"><span class="nm">${esc(r.name)} <small>Lv ${r.level}</small></span><span class="thin"><i style="width:${top ? Math.max(2, 100 * r.week_seconds / top) : 0}%"></i></span></span>
-        <b>${hours(r.week_seconds)}</b></div>`).join('') : '<p class="note">No one has logged hours yet this week.</p>'}</div>
+        <b>${hours(r.week_seconds)}</b></a>`).join('') : '<p class="note">No one has logged hours yet this week.</p>'}</div>
       <a href="#board" class="small">Full leaderboard</a>`;
   }
   function renderGroups() {

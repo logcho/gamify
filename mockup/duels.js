@@ -279,5 +279,5 @@
   setInterval(() => { if (location.hash === '#duels' && loaded && list.some(d => d.state === 'active')) render(); }, 15e3);
   addEventListener('hashchange', () => { if (location.hash === '#duels') { msg = ''; if (loaded) load(); } });
   if (signedIn()) setTimeout(load, 1500);
-  window.DUELS = { render, load };
+  window.DUELS = { render, load, pick(id) { form.rival = id; } };   // pick: preselect a rival (from their profile)
 })();

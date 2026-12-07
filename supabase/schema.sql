@@ -20,6 +20,9 @@ alter table public.profiles add column if not exists global_visible boolean not 
 -- the outfit the hero wears (shown on the podium) and when the current study session started (null when not studying)
 alter table public.profiles add column if not exists outfit text not null default 'wanderer' check (outfit ~ '^[a-z0-9]{1,20}$');
 alter table public.profiles add column if not exists studying_since timestamptz;
+-- looks others see on your profile card: the dye on your hero and your profile wallpaper (bought in the shop)
+alter table public.profiles add column if not exists dye text not null default 'none' check (dye ~ '^[a-z0-9]{1,20}$');
+alter table public.profiles add column if not exists wall text not null default 'town' check (wall ~ '^[a-z0-9]{1,20}$');
 -- When the player last pressed Start over (their browser's clock, ms). Hours from a hero created before
 -- then are ignored, so an old device or a stale page can't put the old hours back.
 alter table public.profiles add column if not exists reset_at bigint not null default 0;
@@ -91,21 +94,58 @@ create policy "members read membership" on public.group_members for select to au
 -- with less time logged can't wipe out the first one's.
 drop function if exists public.report_days(jsonb, int, text);
 drop function if exists public.report_days(jsonb, int, text, text, boolean);
-create or replace function public.report_days(days jsonb, lvl int, display_name text, look text default 'wanderer', studying boolean default false, born bigint default 0)
+drop function if exists public.report_days(jsonb, int, text, text, boolean, bigint);
+create or replace function public.report_days(days jsonb, lvl int, display_name text, look text default 'wanderer', studying boolean default false, born bigint default 0,
+                                              tint text default 'none', backdrop text default 'town')
 returns void language plpgsql security invoker set search_path = public as $$
 declare o text := case when look ~ '^[a-z0-9]{1,20}$' then look else 'wanderer' end;
+        dy text := case when tint ~ '^[a-z0-9]{1,20}$' then tint else 'none' end;
+        wl text := case when backdrop ~ '^[a-z0-9]{1,20}$' then backdrop else 'town' end;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
   if coalesce(born, 0) < coalesce((select reset_at from profiles where id = auth.uid()), 0) then return; end if;   -- a hero from before Start over
-  insert into profiles (id, name, level, outfit, studying_since)
-    values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, case when studying then now() end)
-    on conflict (id) do update set name = excluded.name, level = excluded.level, outfit = excluded.outfit, updated_at = now(),
-      studying_since = case when studying then coalesce(profiles.studying_since, now()) end;
+  insert into profiles (id, name, level, outfit, dye, wall, studying_since)
+    values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, dy, wl, case when studying then now() end)
+    on conflict (id) do update set name = excluded.name, level = excluded.level, outfit = excluded.outfit, dye = excluded.dye, wall = excluded.wall,
+      updated_at = now(), studying_since = case when studying then coalesce(profiles.studying_since, now()) end;
   insert into study_days (user_id, day, seconds)
     select auth.uid(), d.key::date, least(43200, greatest(0, round(d.value::numeric)::int))
     from jsonb_each_text(days) d
     where d.key ~ '^\d{4}-\d{2}-\d{2}$' and d.key::date between current_date - 30 and current_date + 1
     on conflict (user_id, day) do update set seconds = greatest(study_days.seconds, excluded.seconds);
+end $$;
+
+-- Another player's profile card: looks, level and hours. Only for yourself, someone who shares a group with you,
+-- or someone listed on the global board. Groups in common are named.
+create or replace function public.profile_card(uid uuid, week_start date, today date)
+returns table (id uuid, name text, level int, outfit text, dye text, wall text, studying_since timestamptz,
+               week_seconds bigint, total_seconds bigint, today_seconds bigint, streak int, first_day date, groups text[])
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if not exists (select 1 from profiles p where p.id = uid and (p.id = auth.uid() or p.global_visible or public.shares_group(p.id))) then
+    raise exception 'That profile is private.';
+  end if;
+  return query
+    with d as (select s.day, s.seconds from study_days s where s.user_id = uid),
+    run as (   -- days of at least a minute, counting back from today (or yesterday, if today has none yet)
+      select x.day, x.day + (row_number() over (order by x.day desc))::int as grp
+      from d x where x.seconds >= 60 and x.day <= today
+    ),
+    anchor as (select r.grp from run r order by r.day desc limit 1)
+    select p.id, p.name, p.level, p.outfit, p.dye, p.wall,
+           case when p.updated_at > now() - interval '5 minutes' then p.studying_since end,
+           coalesce((select sum(x.seconds) from d x where x.day >= week_start and x.day < week_start + 7), 0)::bigint,
+           coalesce((select sum(x.seconds) from d x), 0)::bigint,
+           coalesce((select sum(x.seconds) from d x where x.day = today), 0)::bigint,
+           case when (select max(r.day) from run r) >= today - 1
+                then (select count(*) from run r where r.grp = (select a.grp from anchor a))::int else 0 end,
+           (select min(x.day) from d x where x.seconds > 0),
+           coalesce((select array_agg(g.name order by g.name) from groups g
+                     where exists (select 1 from group_members m where m.group_id = g.id and m.user_id = uid)
+                       and exists (select 1 from group_members m where m.group_id = g.id and m.user_id = auth.uid())), '{}')
+    from profiles p where p.id = uid;
 end $$;
 
 -- ---------- groups ----------
@@ -450,7 +490,7 @@ begin
   if auth.uid() is null then raise exception 'Please log in again.'; end if;
   delete from study_days where user_id = auth.uid();
   delete from heroes where user_id = auth.uid();
-  update profiles set level = 1, outfit = 'wanderer', studying_since = null, updated_at = now(),
+  update profiles set level = 1, outfit = 'wanderer', dye = 'none', wall = 'town', studying_since = null, updated_at = now(),
     reset_at = coalesce(at, (extract(epoch from now()) * 1000)::bigint) where id = auth.uid();
   update duels set c_base = 0 where challenger = auth.uid() and status in ('pending', 'active');
   update duels set o_base = 0 where opponent = auth.uid() and status in ('pending', 'active');
@@ -461,7 +501,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'public.report_days(jsonb, int, text, text, boolean, bigint)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
+    'public.report_days(jsonb, int, text, text, boolean, bigint, text, text)', 'public.profile_card(uuid, date, date)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
     'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',
