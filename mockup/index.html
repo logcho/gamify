@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoursworn · study to battle</title>
+<title>Hoursworn · work to battle</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Hoursworn">
-<meta name="description" content="A study timer with a hero attached. Study with friends and see who puts in the hours.">
+<meta name="description" content="A focus timer with a hero attached. Work alongside friends and see who puts in the hours.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Cinzel+Decorative:wght@700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
@@ -22,11 +22,11 @@
     <div class="login-hero" id="loginHero"></div>
     <div class="login-copy">
       <div class="logo">Hoursworn</div>
-      <div class="stack-s" style="margin-top:18px"><span class="oath">Swear to the hours.</span><h1>You study.<br>Your hero fights.</h1></div>
-      <p>A study timer with a hero attached. Study with friends, see who puts in the hours.</p>
+      <div class="stack-s" style="margin-top:18px"><span class="oath">Swear to the hours.</span><h1>You work.<br>Your hero fights.</h1></div>
+      <p>A focus timer with a hero attached. Work alongside friends, see who puts in the hours.</p>
     </div>
     <div class="steps">
-      <div class="step"><div class="row"><span class="n">1</span><b>Start a timer</b><img src="assets/items/I_Scroll.png" alt=""></div><span>Hit start when you sit down to study. Honor system: only while you really are.</span></div>
+      <div class="step"><div class="row"><span class="n">1</span><b>Start a timer</b><img src="assets/items/I_Scroll.png" alt=""></div><span>Hit start when you sit down to work. Honor system: only while you really are.</span></div>
       <div class="step"><div class="row"><span class="n">2</span><b>Your hero fights</b><img src="assets/items/W_Sword005.png" alt=""></div><span>Every minute earns XP and gold. Level up, spend stat points, buy gear and outfits.</span></div>
       <div class="step"><div class="row"><span class="n">3</span><b>Climb the board</b><img src="assets/items/Ac_Medal01.png" alt=""></div><span>Your group sees the week's hours. The board resets every Monday.</span></div>
     </div>
@@ -36,7 +36,7 @@
       <div id="authBox" class="stack" style="gap:22px"></div>
       <button class="btn link" data-act="guest">Play without an account for now</button>
       <div class="honor"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e8c26a" stroke-width="2"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/></svg>
-        <span>Honor system: only run the timer while you're really studying. The board is only as good as everyone's word.</span></div>
+        <span>Honor system: only run the timer while you're really working. The board is only as good as everyone's word.</span></div>
     </div>
   </section>
 </div>
@@ -46,7 +46,7 @@
 <header class="top">
   <a class="logo" href="#study">Hoursworn</a>
   <nav id="nav">
-    <a href="#study">Study</a><a href="#hero">Hero</a><a href="#inventory">Inventory</a><a href="#shop">Shop</a><a href="#board">Leaderboard</a><a href="#groups">Groups</a><a href="#duels">Duels</a><a href="#history">History</a><a href="#profile">Profile</a>
+    <a href="#study">Work</a><a href="#hero">Hero</a><a href="#inventory">Inventory</a><a href="#shop">Shop</a><a href="#board">Leaderboard</a><a href="#groups">Groups</a><a href="#duels">Duels</a><a href="#history">History</a><a href="#profile">Profile</a>
   </nav>
   <div class="top-right">
     <span class="hdr-gold"><b id="hdrGold">0</b> gold</span>
@@ -74,20 +74,20 @@
         <div><b id="power">10</b><span>Damage</span></div>
       </div>
       <div class="farm" id="farmInfo"></div>
-      <div class="pill" id="pill"><i></i><span id="pillText">Studying</span><b id="pillClock">0:00:00</b></div>
+      <div class="pill" id="pill"><i></i><span id="pillText">Working</span><b id="pillClock">0:00:00</b></div>
       <div class="plate rest" id="rest">
         <span class="t">Resting at camp</span>
-        <span class="m">Your hero only fights while you study. Start the timer to head into battle.</span>
-        <button class="btn go" id="restStart">Start studying</button>
+        <span class="m">Your hero only fights while you work. Start the timer to head into battle.</span>
+        <button class="btn go" id="restStart">Start working</button>
       </div>
       <div class="down" id="down"><span class="t">Defeated</span><span class="m" id="downMsg"></span><span class="r">Back up in <span id="downT">6</span>s</span></div>
     </div>
 
     <div class="grid3">
       <section class="panel">
-        <header><h2>Study session</h2><span class="tstate" id="tstate"><i></i><span id="tstateText">Not studying</span></span></header>
+        <header><h2>Work session</h2><span class="tstate" id="tstate"><i></i><span id="tstateText">Not working</span></span></header>
         <div class="clock" id="clock">0:00:00</div>
-        <label class="field">Studying<input id="label" placeholder="What are you studying? (optional)" maxlength="60"></label>
+        <label class="field">Working on<input id="label" placeholder="What are you working on? (optional)" maxlength="60"></label>
         <div class="controls">
           <button class="btn go" id="startBtn">Start</button>
           <button class="btn" id="pauseBtn" disabled>Pause</button>
@@ -98,7 +98,7 @@
           <div><b id="week">0m</b><span>This week</span></div>
           <div><b id="total">0m</b><span>All time</span></div>
         </div>
-        <a href="#history" class="small">Log time studied away from the app</a>
+        <a href="#history" class="small">Log time worked away from the app</a>
         <p class="note" id="buffNote" hidden></p>
       </section>
 
@@ -188,8 +188,8 @@
       <aside class="side">
         <div class="panel"><h2 class="h2l sm">Equipped</h2><div class="stack-s" id="shopEquipped"></div><a href="#inventory" class="small">Open inventory</a></div>
         <div class="panel dim small" style="line-height:1.5"><h2 class="h2l xs txt">How the shop works</h2>
-          <span>Gear helps your hero fight. Looks are just for show. Neither adds study hours, so the leaderboard can't be bought.</span>
-          <span>Some looks can't be bought: they're earned by studying.</span>
+          <span>Gear helps your hero fight. Looks are just for show. Neither adds hours, so the leaderboard can't be bought.</span>
+          <span>Some looks can't be bought: they're earned by putting in the hours.</span>
           <span>Selling from your bag gives back a third of the price.</span></div>
       </aside>
     </div>
@@ -203,7 +203,7 @@
 
   <!-- HISTORY -->
   <section class="view" data-view="history" hidden>
-    <div class="page-head"><h1>Your study history</h1><div class="totals-row" id="histTotals"></div></div>
+    <div class="page-head"><h1>Your history</h1><div class="totals-row" id="histTotals"></div></div>
     <section class="panel">
       <div class="row" style="align-items:baseline"><h2 class="h2l">Last 16 weeks</h2><span class="sp"></span>
         <span class="legend">Less<i style="background:#1e2029"></i><i style="background:#4a3d22"></i><i style="background:#8a6d35"></i><i style="background:#c9a24f"></i><i style="background:#e8c26a"></i>More</span></div>
@@ -223,7 +223,7 @@
             <label class="field">Day<select id="logDate"></select></label>
             <div class="two"><label class="field">Hours<input id="logH" type="number" min="0" max="12" step="1" value="1" inputmode="numeric"></label>
               <label class="field">Minutes<input id="logM" type="number" min="0" max="59" step="5" value="0" inputmode="numeric"></label></div>
-            <label class="field">What you studied<input id="logLabel" maxlength="60" placeholder="e.g. graph problems at the library"></label>
+            <label class="field">What you worked on<input id="logLabel" maxlength="60" placeholder="e.g. quarterly report, guitar practice"></label>
             <button class="btn go" type="submit" id="logBtn">Add 1h 0m</button>
             <span class="msg" id="logMsg"></span>
             <span class="note">Your hero gets the XP and gold as if it fought that long. Max 12 hours a day.</span>
@@ -245,7 +245,7 @@
 <div class="toast" id="toast"></div>
 <div class="levelup" id="levelup"><div>LEVEL UP<small id="lvlMsg"></small></div></div>
 <div class="modal" id="away"><div class="dialog">
-  <h3>Still studying?</h3><p id="awayMsg"></p><p>Honor system: count it only if you were really studying.</p>
+  <h3>Still working?</h3><p id="awayMsg"></p><p>Honor system: count it only if you were really working.</p>
   <div class="row center"><button class="btn go" id="awayYes">Yes, count all of it</button><button class="btn" id="awayNo">No, I stopped when I left</button></div>
 </div></div>
 <div class="modal" id="summary"><div class="dialog">

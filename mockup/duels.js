@@ -107,7 +107,7 @@
   // ---------- drawing ----------
   function arena(d) {
     if (!d) return `<section class="duel-arena empty scene-town"><div class="shade"></div><div class="da-empty">
-      <span class="pb-title">No duel today</span><span class="small" style="color:#c9c2b4">Challenge someone below. Whoever studies more that day takes the pot.</span></div></section>`;
+      <span class="pb-title">No duel today</span><span class="small" style="color:#c9c2b4">Challenge someone below. Whoever puts in more hours that day takes the pot.</span></div></section>`;
     const me = myLive(d), them = d.rival_seconds, total = me + them, myPct = total ? Math.round(100 * me / total) : 50;
     const left = new Date(d.ends_at) - Date.now(), diff = Math.abs(me - them);
     const lead = !total ? 'Nobody has started yet' : me === them ? 'Dead even' : me > them ? `You lead by ${dur(diff)}` : `${esc(d.rival_name)} leads by ${dur(diff)}`;
@@ -117,7 +117,7 @@
     return `<section class="duel-arena scene-town"><div class="shade"></div>
       <div class="da-grid">
         <div class="da-side"><span class="kicker">You</span><b>${esc(L().auth.name)}</b><span class="da-time">${dur(me)}</span>
-          <span class="small ${G.studying() ? 'good' : 'dim-l'}">${G.studying() ? 'Studying now' : 'Not studying'}</span>
+          <span class="small ${G.studying() ? 'good' : 'dim-l'}">${G.studying() ? 'Working now' : 'Not working'}</span>
           ${heroSprite(S.outfit, { w: 220, h: 180, size: 2, dye: S.dye, fight: G.studying() })}</div>
         <div class="da-mid">
           <span class="da-tag">${d.day === G.dayKey() ? "Today's duel" : dayLabel(d.day)} · ${left > 0 ? dur(left / 1000) + ' left' : 'ending'}</span>
@@ -125,17 +125,17 @@
           <div class="da-bar"><span style="width:${myPct}%"></span></div>
           <span class="da-lead"><span>${myPct}%</span><span>${lead}</span><span>${100 - myPct}%</span></span>
           ${pot.length ? `<div class="da-pot"><span class="kicker">Pot</span>${pot.join('<span class="dim">+</span>')}</div>` : ''}
-          ${G.studying() ? '<a class="btn" href="#study">Back to studying</a>' : '<a class="btn go" href="#study" data-act="startStudy">Start studying</a>'}
+          ${G.studying() ? '<a class="btn" href="#study">Back to work</a>' : '<a class="btn go" href="#study" data-act="startStudy">Start working</a>'}
         </div>
         <div class="da-side"><span class="kicker rv">Rival</span><b>${esc(d.rival_name)}</b><span class="da-time">${dur(them)}</span>
-          <span class="small ${studying ? 'good' : 'dim-l'}">${studying ? `Studying now · ${dur((Date.now() - new Date(d.rival_studying)) / 1000)}` : 'Not studying'}</span>
+          <span class="small ${studying ? 'good' : 'dim-l'}">${studying ? `Working now · ${dur((Date.now() - new Date(d.rival_studying)) / 1000)}` : 'Not working'}</span>
           ${heroSprite(d.rival_outfit, { w: 220, h: 180, size: 2, flip: true, fight: studying })}</div>
       </div></section>`;
   }
 
   function render() {
     const root = $('duelsView'); if (!root) return;
-    const head = `<div class="page-head"><div class="stack-s"><h1>Duels</h1><p class="dim">One day, two heroes. Whoever studies more by midnight takes the pot.</p></div>`;
+    const head = `<div class="page-head"><div class="stack-s"><h1>Duels</h1><p class="dim">One day, two heroes. Whoever puts in more hours by midnight takes the pot.</p></div>`;
     if (!signedIn()) {
       root.innerHTML = head + `</div><div class="panel empty-note"><h2>Sign in to duel</h2><p>Duels are against people in your groups, so you need an account.</p><button class="btn go" data-act="showLogin">Sign up or log in</button></div>`;
       return;
@@ -166,7 +166,7 @@
       <fieldset><legend>2 · Which day</legend>
         <div class="seg" role="radiogroup">${[[0, 'Today'], [1, 'Tomorrow']].map(([n, l]) => `<button type="button" role="radio" aria-checked="${form.day === n}" class="${form.day === n ? 'on' : ''}" data-dday="${n}">${l}</button>`).join('')}
           <label class="seg-select ${form.day > 1 ? 'on' : ''}"><span class="sr">Another day</span><select id="duelDay">${dayOpts}</select></label></div>
-        <span class="note">${form.day === 0 ? "A duel today only counts time studied after they accept, so a head start doesn't count." : 'It runs from midnight to midnight on that day.'}</span></fieldset>
+        <span class="note">${form.day === 0 ? "A duel today only counts time worked after they accept, so a head start doesn't count." : 'It runs from midnight to midnight on that day.'}</span></fieldset>
       <fieldset><legend>3 · The stake</legend>
         <div class="row wrap"><label class="gold-input"><img src="${I.icon('E_Gold01')}" alt=""><span class="sr">Gold to wager</span><input id="duelGold" inputmode="numeric" value="${form.gold}" maxlength="7"><span class="dim small">gold</span></label>
           ${[100, 250, 500, 1000].map(a => `<button type="button" class="chip ${+form.gold === a ? 'on' : ''}" data-gold="${a}">${num(a)}</button>`).join('')}
@@ -205,7 +205,7 @@
         return `<div class="drow"><b class="${col}" style="width:22px">${res}</b><span class="stack-xs grow"><span><b>${esc(d.rival_name)}</b> <span class="dim">· ${dayLabel(d.day)}</span></span>
           ${d.state === 'done' ? `<small class="dim">${dur(d.my_seconds)} to ${dur(d.rival_seconds)}</small>` : ''}</span><b class="${col} small">${esc(prize)}</b></div>`;
       }).join('') : '<span class="note">No duels yet.</span>'}</div>
-      <p class="note">Stakes are held until the duel ends at midnight (results are final an hour later). A tie hands them back. Only time with the study timer running counts, up to 12 hours a day. Stakes come from, and go back to, your hero's gold and bag.</p>
+      <p class="note">Stakes are held until the duel ends at midnight (results are final an hour later). A tie hands them back. Only time with the timer running counts, up to 12 hours a day. Stakes come from, and go back to, your hero's gold and bag.</p>
     </aside>`;
 
     root.innerHTML = head + record + `${msg ? `<p class="msg ok">${msg}</p>` : ''}${err ? `<p class="msg err">${esc(err)}</p>` : ''}`

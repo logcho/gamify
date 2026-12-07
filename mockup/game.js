@@ -165,7 +165,7 @@ function simulate(sec) {
 }
 const fmtDur = sec => { const m = Math.round(sec / 60), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m`; };
 function describeAway(sec, levels, r, banked) {
-  return [`Studied <b>${fmtDur(sec)}</b>`, `<span class="xp">+${fmt(Math.round(sec * RULES.xpPerMin / 60))} XP</span>`,
+  return [`Worked <b>${fmtDur(sec)}</b>`, `<span class="xp">+${fmt(Math.round(sec * RULES.xpPerMin / 60))} XP</span>`,
     levels ? `<b>reached level ${S.level}</b>` : '', `defeated ${fmt(r.kills)} monster${r.kills === 1 ? '' : 's'}`,
     r.gold ? `<span class="g">+${fmt(r.gold)} gold</span>` : '', r.zones ? `cleared ${r.zones} zone${r.zones > 1 ? 's' : ''}` : '',
     r.deaths ? `fell ${r.deaths} time${r.deaths > 1 ? 's' : ''}${r.lost ? ` (lost ${fmt(r.lost)} unbanked gold)` : ''}` : '',
@@ -312,7 +312,7 @@ function revive(full) {
 function bossFail() {
   // running out of time is a retreat, not a death: no loot is lost
   bossTimer = 0; applyRetreat(); dismissMon();
-  toast('The Evil Wizard is too strong for now. Keep studying to level up, or spend stat points.', 4200);
+  toast('The Evil Wizard is too strong for now. Keep working to level up, or spend stat points.', 4200);
   log('Retreated from the <b>Evil Wizard</b>. Needs more power.');
   renderWaves();
 }
@@ -353,8 +353,8 @@ function syncLive() {   // credit the time since the last frame
 }
 function startStudy(label = '') {
   if (awaitingAway) return;
-  if (!S.session) { S.session = { startedAt: Date.now(), sec: 0, label: label.trim(), running: true, lvl0: S.level, stage0: S.stage, best0: S.best }; log(`Started studying${S.session.label ? ` <b>${escHtml(S.session.label)}</b>` : ''}. To battle!`); }
-  else { S.session.running = true; if (label.trim()) S.session.label = label.trim(); log('Back to studying.'); }
+  if (!S.session) { S.session = { startedAt: Date.now(), sec: 0, label: label.trim(), running: true, lvl0: S.level, stage0: S.stage, best0: S.best }; log(`Started working${S.session.label ? ` <b>${escHtml(S.session.label)}</b>` : ''}. To battle!`); }
+  else { S.session.running = true; if (label.trim()) S.session.label = label.trim(); log('Back to work.'); }
   S.simUntil = Date.now(); save(); emit();
 }
 function pauseStudy() { if (!studying()) return; syncLive(); S.session.running = false; log('Paused. The hero rests.'); save(); emit(); }
@@ -763,7 +763,7 @@ function adoptSave(d) {
   location.reload();
 }
 function resetProgress() {
-  if (!confirm('Start over? This wipes your hero\'s level, gold, gear, stats and study history.')) return;
+  if (!confirm('Start over? This wipes your hero\'s level, gold, gear, stats and history.')) return;
   resetting = true;   // stop the autosave from writing the old state back while the page unloads
   localStorage.removeItem(SAVE_KEY); localStorage.removeItem('gamify:solved');
   location.reload();
@@ -787,7 +787,7 @@ loadAll().then(() => {
   GROUND = cv.height - 58; HERO_X = Math.round(cv.width * .28); MON_X = Math.round(cv.width * .72);
   hero = new Actor('hero', HERO_X); hero.play('idle', { fps: 10 });
   renderHud(); renderStats(); renderWaves(); enterZone();
-  log(loaded ? `Welcome back, <b>level ${S.level}</b>.` : 'A new adventure begins. Start the study timer and your hero goes to battle.');
+  log(loaded ? `Welcome back, <b>level ${S.level}</b>.` : 'A new adventure begins. Start the timer and your hero goes to battle.');
   document.dispatchEvent(new CustomEvent('game:ready'));
   emit();
   requestAnimationFrame(frame);

@@ -22,7 +22,7 @@ window.ITEMS = (() => {
     // helms
     { id: 'wizardhat', name: 'Scholar\'s Hat', slot: 'helm', rarity: 'Rare', lv: 4, price: 1300, crit: 0.03, icon: 'C_Hat02', note: 'Helps you spot the weak point.' },
     { id: 'knighthelm', name: 'Knight\'s Helm', slot: 'helm', rarity: 'Rare', lv: 5, price: 1500, hp: 25, icon: 'C_Elm03', note: 'Dented in all the right places.' },
-    { id: 'crownhelm', name: 'Crowned Helm', slot: 'helm', rarity: 'Epic', lv: 10, price: 6000, hp: 45, icon: 'C_Elm04', note: 'Fit for a ruler, or someone who studies like one.' },
+    { id: 'crownhelm', name: 'Crowned Helm', slot: 'helm', rarity: 'Epic', lv: 10, price: 6000, hp: 45, icon: 'C_Elm04', note: 'Fit for a ruler, or someone who works like one.' },
     // armor
     { id: 'leather', name: 'Leather Vest', slot: 'armor', rarity: 'Common', lv: 1, price: 500, hp: 15, icon: 'A_Armour01', note: 'Smells faintly of campfire.' },
     { id: 'plate', name: 'Iron Plate', slot: 'armor', rarity: 'Rare', lv: 5, price: 2200, hp: 35, icon: 'A_Armor04', note: 'Loud, but it works.' },
@@ -43,7 +43,7 @@ window.ITEMS = (() => {
   const SUPPLIES = [
     { id: 'healing', name: 'Healing Draught', price: 120, icon: 'P_Red01', effect: 'Full heal, once', note: 'Drink it to heal to full right away.' },
     { id: 'secondwind', name: 'Scroll of Second Wind', price: 450, icon: 'I_Scroll', effect: 'Saves you from one defeat', note: 'Used by itself the moment you would fall: you stay up at full health and keep your unbanked gold.' },
-    { id: 'sage', name: 'Sage\'s Draught', price: 700, icon: 'P_Yellow01', effect: '+25% gold for a session', note: 'Lasts until the end of your current study session (or the next one, if you aren\'t studying).' },
+    { id: 'sage', name: 'Sage\'s Draught', price: 700, icon: 'P_Yellow01', effect: '+25% gold for a session', note: 'Lasts until the end of your current session (or the next one, if the timer isn\'t running).' },
     { id: 'chest', name: 'Sealed Chest', price: 9000, icon: 'I_Chest01', effect: 'Random gear for your level', note: 'Open it from your bag for a random piece of gear you can wear now or soon.' },
   ];
 
@@ -61,7 +61,7 @@ window.ITEMS = (() => {
       anims: { idle: ['Idle', 11], attack1: ['Attack1', 7], attack3: ['Attack1', 7], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 11] } },
     { id: 'ronin', cx: 98, name: 'Ronin', how: 'Wandering swordsman', price: 8000, perk: { spd: 0.08, crit: 0.03 }, dir: 'skins/martial-hero', fw: 200, fh: 200, foot: 122, scale: 3.4, big: 1,
       anims: { idle: ['Idle', 8], attack1: ['Attack1', 6], attack3: ['Attack1', 6], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 6] } },
-    { id: 'king', cx: 65, name: 'The King', how: 'Earned at 100 hours studied', earn: { hours: 100 }, perk: { dmgPct: 0.1, gold: 0.15 }, dir: 'skins/medieval-king', fw: 155, fh: 155, foot: 116, scale: 2.55, big: 1.45,
+    { id: 'king', cx: 65, name: 'The King', how: 'Earned at 100 hours worked', earn: { hours: 100 }, perk: { dmgPct: 0.1, gold: 0.15 }, dir: 'skins/medieval-king', fw: 155, fh: 155, foot: 116, scale: 2.55, big: 1.45,
       anims: { idle: ['Idle', 6], attack1: ['Attack1', 6], attack3: ['Attack1', 6], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 11] } },
     { id: 'queen', cx: 81, name: 'The Queen', how: 'Earned by winning a week on a group board', earn: { week: true }, perk: { dmgPct: 0.08, hpPct: 0.08, spd: 0.06 }, dir: 'skins/medieval-king-2', fw: 160, fh: 111, foot: 104, scale: 3.4, big: 1,
       anims: { idle: ['Idle', 8], attack1: ['Attack1', 4], attack3: ['Attack1', 4], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 6] } },

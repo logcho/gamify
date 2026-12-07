@@ -59,16 +59,16 @@
     el('clock').textContent = clockFmt(s ? s.sec : 0);
     el('clock').classList.toggle('on', on);
     el('tstate').classList.toggle('on', on);
-    el('tstateText').textContent = on ? 'Studying' : s ? 'Paused' : 'Not studying';
+    el('tstateText').textContent = on ? 'Working' : s ? 'Paused' : 'Not working';
     el('startBtn').textContent = s && !on ? 'Resume' : 'Start';
     el('startBtn').disabled = on || !!G.awaitingAway;
     el('pauseBtn').disabled = !on;
     el('stopBtn').disabled = !s;
     if (document.activeElement !== el('label') && s && s.label) el('label').value = s.label;
     el('rest').classList.toggle('hide', on || !!G.awaitingAway);
-    el('restStart').textContent = s ? 'Resume studying' : 'Start studying';
+    el('restStart').textContent = s ? 'Resume working' : 'Start working';
     el('pill').classList.toggle('off', !on);
-    el('pillText').textContent = s && s.label ? `Studying ${s.label}` : 'Studying';
+    el('pillText').textContent = s && s.label ? `Working on ${s.label}` : 'Working';
     el('pillClock').textContent = clockFmt(s ? s.sec : 0);
     el('today').textContent = G.fmtDur(S.days[G.dayKey()] || 0);
     el('week').textContent = G.fmtDur(G.weekSec());
@@ -98,7 +98,7 @@
     el('heroBig').innerHTML = heroSprite(S.outfit, { w: 480, h: 440, size: 4, ground: 120, dye: S.dye });
     el('heroBigName').textContent = heroName(); el('heroBigLvl').textContent = S.level;
     el('heroXpText').textContent = `XP ${num(S.xp)} / ${num(need)}`;
-    el('heroXpEta').textContent = `About ${G.fmtDur(left / G.RULES.xpPerMin * 60)} of study to level ${S.level + 1}`;
+    el('heroXpEta').textContent = `About ${G.fmtDur(left / G.RULES.xpPerMin * 60)} of work to level ${S.level + 1}`;
     el('heroXpBar').style.width = (100 * S.xp / need) + '%';
     const base = G.power() - b.dmg;
     const cells = [
@@ -162,7 +162,7 @@
     }).join('');
     el('wardrobe').innerHTML = I.OUTFITS.map(o => {
       const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
-      const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? (o.earn.hours ? [`${o.earn.hours}h studied`, 'dim'] : ['Win a week', 'dim']) : [`Shop · ${num(o.price)}`, 'dim'];
+      const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? (o.earn.hours ? [`${o.earn.hours}h worked`, 'dim'] : ['Win a week', 'dim']) : [`Shop · ${num(o.price)}`, 'dim'];
       return `<button class="look ${on ? 'on' : ''} ${have ? '' : 'locked'}" data-look="${o.id}">${heroSprite(o.id, { w: 124, h: 106, size: 1.25, dye: on ? S.dye : 'none' })}<b>${o.name}</b><small class="perk">${I.perkText(o) || 'No perk'}</small><small class="${state[1]}">${state[0]}</small></button>`;
     }).join('');
     el('dyes').innerHTML = I.DYES.map(d => {
@@ -311,7 +311,7 @@
       const d = new Date(start); d.setDate(start.getDate() + i); const k = G.dayKey(d);
       if (k > today) { cells.push('<span></span>'); continue; }
       const sec = S.days[k] || 0, lvl = !sec ? 0 : sec < 3600 ? 1 : sec < 7200 ? 2 : sec < 10800 ? 3 : 4;
-      cells.push(`<span class="${k === today ? 'today' : ''}" style="background:${shades[lvl]}" title="${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${sec ? G.fmtDur(sec) : 'no study'}"></span>`);
+      cells.push(`<span class="${k === today ? 'today' : ''}" style="background:${shades[lvl]}" title="${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${sec ? G.fmtDur(sec) : 'nothing logged'}"></span>`);
     }
     el('heat').innerHTML = cells.join('');
     const live = S.session ? [{ live: true, end: Date.now(), sec: S.session.sec, label: S.session.label, stage: S.stage, bosses: S.session.bosses, gold: (S.session.banked || 0) + S.unbanked }] : [];
@@ -320,9 +320,9 @@
       const d = new Date(x.end), isToday = G.dayKey(d) === today;
       const when = (isToday ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })) + (x.logged ? '' : ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
       const det = x.logged ? 'Added by hand' : [x.stage ? `Zone ${G.zoneOf(x.stage) + 1}` : '', x.bosses ? `${x.bosses} boss${x.bosses > 1 ? 'es' : ''}` : '', x.gold ? `+${num(x.gold)} gold` : '', x.falls ? `fell ${x.falls === 1 ? 'once' : x.falls + ' times'}` : ''].filter(Boolean).join(' · ');
-      return `<div class="srow"><span class="when">${when}</span><span class="what"><b>${esc(x.label || (x.logged ? 'Studied away from the app' : 'Study session'))}</b><span>${det}</span></span>
+      return `<div class="srow"><span class="when">${when}</span><span class="what"><b>${esc(x.label || (x.logged ? 'Worked away from the app' : 'Work session'))}</b><span>${det}</span></span>
         <span class="tag ${x.live ? 'live' : x.logged ? 'logged' : ''}">${x.live ? 'Live' : x.logged ? 'Logged' : 'Timer'}</span><b class="d">${G.fmtDur(x.sec)}</b></div>`;
-    }).join('') : '<p class="note">No sessions yet. Start the timer on the Study page, or log time you studied away from the app.</p>';
+    }).join('') : '<p class="note">No sessions yet. Start the timer on the Work page, or log time you worked away from the app.</p>';
     el('olderBtn').hidden = showAll || all.length <= 8;
     updateLogBtn();
   }

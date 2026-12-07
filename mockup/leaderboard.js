@@ -57,8 +57,8 @@
   // Someone is studying right now: they've synced a running timer recently (or it's you with the timer on).
   const isStudying = r => auth && r.user_id === auth.user.id ? GAME.studying() : !!r.studying_since;
   function statusOf(r) {
-    if (auth && r.user_id === auth.user.id) return GAME.studying() ? ['You · studying now', '#7ee08f'] : ['You', '#d8b768'];
-    if (r.studying_since) return [`Studying now · ${dur((Date.now() - new Date(r.studying_since)) / 1000)}`, '#7ee08f'];
+    if (auth && r.user_id === auth.user.id) return GAME.studying() ? ['You · working now', '#7ee08f'] : ['You', '#d8b768'];
+    if (r.studying_since) return [`Working now · ${dur((Date.now() - new Date(r.studying_since)) / 1000)}`, '#7ee08f'];
     return r.last_seen ? [ago(r.last_seen), '#8f8a80'] : ['', '#8f8a80'];
   }
 
@@ -261,12 +261,12 @@
     const sorted = sortRows(rows, tab), top = sorted[0] ? sorted[0][key] : 0;
     const title = isGlobal ? 'Global board' : g ? esc(g.name) : 'Leaderboard';
     const wk = new Date(monday() + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const sub = tab === 'week' ? `Hours studied · week of ${wk} · resets Monday at midnight, your time.` : tab === 'all' ? 'Hours studied, all time.' : 'Highest level reached.';
+    const sub = tab === 'week' ? `Hours worked · week of ${wk} · resets Monday at midnight, your time.` : tab === 'all' ? 'Hours worked, all time.' : 'Highest level reached.';
     const val = r => tab === 'level' ? `Lv ${r.level}` : hours(r[key]);
     const podium = sorted.slice(0, 3);
     const podiumHtml = podium.length ? [1, 0, 2].filter(i => podium[i]).map(i => { const p = podium[i]; return `<div class="pod">
         ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2, fight: isStudying(p) })}
-        <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>${isStudying(p) ? '<i class="live">Studying now</i> · ' : ''}Level ${p.level}</small></div>
+        <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>${isStudying(p) ? '<i class="live">Working now</i> · ' : ''}Level ${p.level}</small></div>
         <div class="pod-step" style="height:${[110, 78, 56][i]}px;border-color:${RANK[i]}"><span style="color:${RANK[i]}">${i + 1}</span></div></div>`; }).join('') : '';
     const myIdx = sorted.findIndex(r => r.user_id === me);
     let you = '';
@@ -275,7 +275,7 @@
       const head = myIdx === 0 ? (below ? `${dur(mine.week_seconds - below.week_seconds)} ahead of ${esc(below.name)}` : 'Top of the board') : `${dur(above.week_seconds - mine.week_seconds)} behind ${esc(above.name)}`;
       const subl = myIdx === 0 ? 'Keep it up: the board resets Monday.' : below ? `${dur(mine.week_seconds - below.week_seconds)} ahead of ${esc(below.name)}.` : 'Every minute counts.';
       you = `<div class="panel you"><span class="kicker">You're ${ord(myIdx + 1)}</span><span class="big-line">${head}</span><span class="dim">${subl}</span>
-        ${GAME.studying() ? '<a class="btn go" href="#study">Back to studying</a>' : '<a class="btn go" href="#study" data-act="startStudy">Start studying</a>'}</div>`;
+        ${GAME.studying() ? '<a class="btn go" href="#study">Back to work</a>' : '<a class="btn go" href="#study" data-act="startStudy">Start working</a>'}</div>`;
     }
     const lw = lastWeek.length ? `<div class="panel"><h2>Last week's top 3</h2>${lastWeek.map((r, i) => `<div class="lw"><span><b style="color:${RANK[i]}">${i + 1}</b> ${esc(r.name)}</span><b>${hours(r.week_seconds)}</b></div>`).join('')}</div>` : '';
     let side = '';
@@ -284,7 +284,7 @@
     else if (isGlobal) {
       const s = standing;
       const where = s && s.my_rank && s.players ? `You're in the <b>top ${Math.max(1, Math.ceil(100 * s.my_rank / s.players))}%</b> this week, out of ${s.players} player${s.players === 1 ? '' : 's'}.`
-        : s && s.players ? `${s.players} player${s.players === 1 ? '' : 's'} studied this week. Study a bit to get a rank.` : 'No one has studied this week yet.';
+        : s && s.players ? `${s.players} player${s.players === 1 ? '' : 's'} put in hours this week. Log some time to get a rank.` : 'No one has logged hours this week yet.';
       side = `<div class="panel"><h2>Everyone on Hoursworn</h2><span class="dim">${where}${s && s.median_seconds ? ` A typical week so far: <b>${hours(s.median_seconds)}</b>.` : ''}</span>
         <label class="toggle"><input type="checkbox" id="visibleBox" ${visible ? 'checked' : ''}><i></i>Show my name on the global board</label></div>`;
     }
@@ -302,7 +302,7 @@
             <span class="who2"><b>${esc(r.name)}</b><small style="color:${scol}">${stxt}</small></span>
             <span class="hrs"><b>${hours(h)}</b><i><i style="width:${ref ? Math.max(2, 100 * h / ref) : 0}%"></i></i></span>
             <span class="dim">${r.today_seconds ? dur(r.today_seconds) : '—'}</span><span class="dim">Lv ${r.level}</span></div>`; }).join('')
-          : '<div class="trow empty">No one has studied yet. Be the first.</div>'}
+          : '<div class="trow empty">No one has logged hours yet. Be the first.</div>'}
         </section>
         <aside class="side">${you}${lw}${side}</aside>
       </div>
@@ -317,7 +317,7 @@
     root.innerHTML = head + `<div class="minilist">${sorted.length ? sorted.map((r, i) => `<div class="mrow ${r.user_id === auth.user.id ? 'me' : ''}">
         <span class="rk" style="color:${RANK[i] || '#6f6b64'}">${i + 1}</span>
         <span class="stack-xs"><span class="nm">${esc(r.name)} <small>Lv ${r.level}</small></span><span class="thin"><i style="width:${top ? Math.max(2, 100 * r.week_seconds / top) : 0}%"></i></span></span>
-        <b>${hours(r.week_seconds)}</b></div>`).join('') : '<p class="note">No one has studied yet this week.</p>'}</div>
+        <b>${hours(r.week_seconds)}</b></div>`).join('') : '<p class="note">No one has logged hours yet this week.</p>'}</div>
       <a href="#board" class="small">Full leaderboard</a>`;
   }
   function renderGroups() {
@@ -358,7 +358,7 @@
                 : '<button class="btn">Check code</button>'}
               <span class="note">The group will see your hero name, level and hours. You can leave any time.</span></form></div>
           <div class="panel"><h2>Start a group</h2>
-            <form id="createForm" class="stack"><label class="field">Group name<input name="name" maxlength="40" placeholder="e.g. Finals study crew" autocomplete="off"></label>
+            <form id="createForm" class="stack"><label class="field">Group name<input name="name" maxlength="40" placeholder="e.g. Deep work crew" autocomplete="off"></label>
               <button class="btn">Create and get a code</button><span class="note">You'll get an invite code and link to share. Up to 50 members.</span></form></div>
         </aside>
       </div>`;

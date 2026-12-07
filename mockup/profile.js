@@ -24,7 +24,7 @@
 
   // Wipes the hero in this browser (level, gold, gear, local history). Hours already saved to an account stay on the boards.
   const startOver = signedIn => `<div class="panel${signedIn ? '' : ' narrow'}"><h2>Start over</h2>
-    <span class="dim small" style="line-height:1.55">${signedIn ? 'Wipe your hero\'s level, gold, gear and study history on every device you sign in on, and begin with a new hero. Hours already on the boards stay there.' : 'Wipe your level, gold, gear and study history in this browser and begin with a new hero.'}</span>
+    <span class="dim small" style="line-height:1.55">${signedIn ? 'Wipe your hero\'s level, gold, gear and history on every device you sign in on, and begin with a new hero. Hours already on the boards stay there.' : 'Wipe your level, gold, gear and history in this browser and begin with a new hero.'}</span>
     <button class="btn danger-line" data-pact="startover">Start over</button></div>`;
 
   function render() {
@@ -54,7 +54,7 @@
         <div class="pb-inner">
           <div class="pb-hero">${heroSprite(S.outfit, { w: 200, h: 210, size: 2.2, ground: 4, dye: S.dye, fight: G.studying() })}</div>
           <div class="stack-s pb-name"><span class="kicker">Level ${S.level} · ${esc(o.name)} outfit</span><span class="pb-title">${esc(auth.name)}</span>
-            <span class="small" style="color:#c9c2b4">${G.studying() ? '<b class="good">Studying now</b> · ' : ''}${lb.groups.length ? `In ${lb.groups.length} group${lb.groups.length === 1 ? '' : 's'}` : 'Not in a group yet'}</span></div>
+            <span class="small" style="color:#c9c2b4">${G.studying() ? '<b class="good">Working now</b> · ' : ''}${lb.groups.length ? `In ${lb.groups.length} group${lb.groups.length === 1 ? '' : 's'}` : 'Not in a group yet'}</span></div>
           <div class="pb-stats">${stats.map(([v, l]) => `<div class="pb-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
         </div>
       </section>
