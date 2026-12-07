@@ -15,7 +15,7 @@
   try { auth = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); } catch {}
   let rows = [], groups = [], standing = null, visible = true, lastWeek = [], detail = {};   // detail: group id -> rows
   let scope = localStorage.getItem(SCOPE_KEY) || '';          // a group id, or 'global'
-  let tab = 'week', status = '', note = '', busy = false, lastPush = '', pushT = null;
+  let tab = 'week', status = '', note = '', busy = false, lastPush = '', lastPushAt = 0, pushT = null, again = false, autoTried = false;
   let authMode = 'signup', preview = null;                    // preview: { code, name, member_count, owner_name, already_member }
 
   // An invite link (?join=CODE) is remembered until it's used, then removed from the address bar.
@@ -25,6 +25,9 @@
     history.replaceState(null, '', location.pathname + location.hash);
   }
   let pendingJoin = localStorage.getItem(JOIN_KEY) || '';
+  // A code given at sign-up (typed, or filled in from an invite link) is joined automatically, but only once the
+  // first hours sync has made the player's profile: join_group refuses until then.
+  const AUTOJOIN_KEY = 'gamify:joinauto';
 
   // A password-reset email brings people back with #access_token=…&type=recovery in the address. Keep the
   // session it carries, tidy the address, and let the Profile screen ask for a new password.
@@ -67,7 +70,7 @@
     document.dispatchEvent(new CustomEvent('lb:auth'));
   }
   function setScope(s) { scope = s; localStorage.setItem(SCOPE_KEY, s); }
-  function clearPendingJoin() { pendingJoin = ''; localStorage.removeItem(JOIN_KEY); }
+  function clearPendingJoin() { pendingJoin = ''; localStorage.removeItem(JOIN_KEY); localStorage.removeItem(AUTOJOIN_KEY); }
   function sessionFrom(data, name) {
     return { access_token: data.access_token, refresh_token: data.refresh_token,
       expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
@@ -146,7 +149,9 @@
   }
 
   // Send this browser's daily totals (last 30 days), level, outfit and whether the timer is running.
-  // Skips the call if nothing changed.
+  // Skips the call if nothing changed, except while the timer runs: then it checks in at least every 2 minutes,
+  // because the board only shows someone as working if their game checked in during the last 5. (A background
+  // tab doesn't draw frames, so its hours stand still and would otherwise look unchanged.)
   async function push(force = false) {
     if (!configured || !auth) return;
     if (window.CLOUD && !window.CLOUD.synced) { window.CLOUD.hold(); return; }   // sent once the cloud save has checked in
@@ -156,9 +161,9 @@
     const payload = { days, lvl: S.level, display_name: auth.name, look: S.outfit, studying: GAME.studying(), born: S.born || 0, tint: S.dye || 'none', backdrop: S.wall || 'town',
       honors: window.BADGES ? BADGES.earnedIds() : null };
     const sig = JSON.stringify(payload);
-    if (!force && sig === lastPush) return;
+    if (!force && sig === lastPush && !(payload.studying && Date.now() - lastPushAt > 110e3)) return;
     await rpc('report_days', payload);
-    lastPush = sig;
+    lastPush = sig; lastPushAt = Date.now();
   }
   async function load() {
     if (!configured || !auth) return;
@@ -187,11 +192,16 @@
   }
   const onGroupsPage = () => location.hash === '#groups';
   async function sync(force) {
-    if (busy) return; busy = true;
+    if (busy) { again = true; return; } busy = true;
     try { await push(force); await load(); if (onGroupsPage()) await loadDetail(); status = ''; }
     catch (e) { status = e.message; }
     busy = false; render();
-    if (pendingJoin && auth && !preview) checkCode(pendingJoin);
+    // Join a pending invite on its own when it came with sign-up, or when you're in no group yet (an invite
+    // link opened before signing up). Otherwise show it on the Groups page to confirm. Needs the profile, which
+    // exists once an hours sync has gone through (lastPush).
+    if (again) { again = false; return sync(true); }
+    if (pendingJoin && auth && lastPush && !status && !autoTried && (localStorage.getItem(AUTOJOIN_KEY) === '1' || !groups.length)) joinCode(pendingJoin, true);
+    else if (pendingJoin && auth && !preview) checkCode(pendingJoin);
   }
   function schedulePush() { clearTimeout(pushT); pushT = setTimeout(() => sync(false), 3000); }
 
@@ -210,10 +220,12 @@
       preview = { code, ...r[0] };
     });
   }
-  const joinCode = code => act(() => rpc('join_group', { invite_code: code }), r => {
+  const joinCode = (code, auto = false) => (autoTried = autoTried || auto, act(() => rpc('join_group', { invite_code: code }), r => {
     clearPendingJoin(); preview = null;
-    if (r && r[0]) { setScope(r[0].id); note = `You joined ${r[0].name}.`; }
-  });
+    if (r && r[0]) { setScope(r[0].id); note = `You joined ${r[0].name}.`; if (auto && typeof toast === 'function') toast(`You joined <b>${esc(r[0].name)}</b>.`, 4000); }
+  }).then(() => {   // a code that doesn't work goes back to the Groups page to be checked
+    if (status && auto) { localStorage.removeItem(AUTOJOIN_KEY); if (typeof toast === 'function') toast(`Couldn't join the group: ${esc(status)}`, 6000); }
+  }));
   const createGroup = name => act(() => rpc('create_group', { group_name: name }), r => {
     if (r && r[0]) { setScope(r[0].id); note = `Created ${r[0].name}. Share the invite code or link.`; }
   });
@@ -428,9 +440,9 @@
     [...f.querySelectorAll('button')].forEach(b => b.disabled = true);
     try {
       if (up) await signUp(name, email, password); else await logIn(email, password);
-      status = ''; await push(true);
-      if (code) { await joinCode(code); return; }   // joinCode reloads and redraws
-      await sync(true);
+      status = ''; lastPush = ''; autoTried = false;
+      if (code) { pendingJoin = code.toUpperCase(); localStorage.setItem(JOIN_KEY, pendingJoin); localStorage.setItem(AUTOJOIN_KEY, '1'); }
+      await sync(true);   // joins the code once the hours sync has set up the profile (maybe after the cloud save checks in)
     } catch (err) {
       status = err.message; renderAuth();
       const g = $('authForm'); if (g) { if (g.nick) g.nick.value = name; g.email.value = email; g.code.value = code; }
@@ -438,6 +450,7 @@
   });
   addEventListener('hashchange', () => { if (onGroupsPage() && auth) loadDetail().then(render, () => {}); });
 
+  document.addEventListener('visibilitychange', () => { if (document.hidden && auth && GAME.studying()) push(true).catch(() => {}); });
   document.addEventListener('game:change', schedulePush);
   document.addEventListener('game:level', schedulePush);
   setInterval(() => { if (GAME.studying()) sync(false); else if (auth) load().then(render, () => {}); }, 60e3);

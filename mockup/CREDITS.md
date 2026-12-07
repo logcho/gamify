@@ -12,6 +12,10 @@
 | Outfit: Sellsword (`assets/skins/medieval-warrior`) – Medieval Warrior Pack | Luiz Melo | CC0 | https://luizmelo.itch.io/medieval-warrior-pack |
 | Outfit: The King (`assets/skins/medieval-king`) – Medieval King Pack | Luiz Melo | CC0 | https://luizmelo.itch.io/medieval-king-pack |
 | Outfit: The Queen (`assets/skins/medieval-king-2`) – Medieval King Pack 2 | Luiz Melo | CC0 | https://luizmelo.itch.io/medieval-king-pack-2 |
+| Outfit: Huntress (`assets/skins/huntress`) – Huntress | Luiz Melo | CC0 | https://luizmelo.itch.io/huntress |
+| Outfit: Wandering Monk (`assets/skins/martial-hero-2`) – Martial Hero 2 | Luiz Melo | CC0 | https://luizmelo.itch.io/martial-hero-2 |
+| Outfit: Warlock (`assets/skins/evil-wizard-2`) – Evil Wizard 2 | Luiz Melo | CC0 | https://luizmelo.itch.io/evil-wizard-2 |
+| Outfit: Archmage (`assets/skins/wizard`) – Wizard Pack | Luiz Melo | CC0 | https://luizmelo.itch.io/wizard-pack |
 | Outfit: Hero Knight (`assets/skins/hero-knight`) – Hero Knight | Luiz Melo | CC0 | https://luizmelo.itch.io/hero-knight |
 | Outfit: Ronin (`assets/skins/martial-hero`) – Martial Hero | Luiz Melo | CC0 | https://luizmelo.itch.io/martial-hero |
 | Item icons (`assets/items`) – 496 pixel art icons for medieval/fantasy RPG | Henrique Lazarini (7Soul1) | CC0 | https://opengameart.org/node/39455 |

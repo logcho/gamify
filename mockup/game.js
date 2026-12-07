@@ -535,8 +535,26 @@ function shopStock() {
 function lookUnlocked(o) {
   if (S.looks.includes(o.id)) return true;
   if (o.earn && o.earn.hours) return S.totalSec >= o.earn.hours * 3600;
-  if (o.earn && o.earn.week) return !!S.wonWeek;
-  return false;
+  const p = earnProgress(o); return !!p && p.have >= p.goal;
+}
+// Longest run of days with at least a minute of work.
+function bestStreak() {
+  const days = Object.keys(S.days).filter(d => S.days[d] >= 60).sort();
+  let run = 0, top = 0, prev = null;
+  for (const d of days) { const t = new Date(d + 'T12:00').getTime(); run = prev !== null && Math.round((t - prev) / 864e5) === 1 ? run + 1 : 1; prev = t; top = Math.max(top, run); }
+  return top;
+}
+// How far along an earned outfit is: { have, goal, left } where `left` reads like '42h to go'.
+function earnProgress(o) {
+  const e = o.earn; if (!e) return null;
+  const p = e.hours ? { have: S.totalSec / 3600, goal: e.hours, unit: 'h' } : e.streak ? { have: bestStreak(), goal: e.streak, unit: ' days' }
+    : e.duels ? { have: S.tally.duelWins, goal: e.duels, unit: ' wins' } : e.week ? { have: S.wonWeek ? 1 : 0, goal: 1, unit: '' } : null;
+  if (!p) return null;
+  const n = Math.ceil(p.goal - p.have);
+  p.left = e.week ? 'Not yet won' : e.hours ? `${n}h to go` : `${n} more ${e.streak ? (n === 1 ? 'day' : 'days') : (n === 1 ? 'win' : 'wins')}`;
+  p.short = e.hours ? `${e.hours}h worked` : e.streak ? `${e.streak}-day streak` : e.duels ? `${e.duels} duel wins` : 'Win a week';
+  p.you = e.week ? '' : e.hours ? `you: ${Math.floor(p.have)}h` : e.streak ? `your best: ${p.have} days` : `you: ${p.have}`;
+  return p;
 }
 function buy(kind, id) {
   if (kind === 'gear' || kind === 'supply') {
@@ -840,7 +858,7 @@ window.GAME = {
   S, RULES, STATS, perk, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
-  shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, setWall, lookUnlocked, markWeekWon, clearFresh,
+  shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,
   bagFree, slotOpen, countInBag, outfitOf, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
 };

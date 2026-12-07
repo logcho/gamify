@@ -37,7 +37,7 @@
   }
   let prevView = '';
   // Login art: every few seconds the scene crossfades to the next one and the hero comes back in another outfit.
-  const LOGIN_LOOKS = ['wanderer', 'knight', 'ronin', 'sellsword', 'queen', 'king'];
+  const LOGIN_LOOKS = ['wanderer', 'huntress', 'knight', 'archmage', 'ronin', 'sellsword', 'monk', 'queen', 'warlock', 'king'];
   let loginTimer = null, loginStep = 0;
   function loginPaint() {
     const phases = [...document.querySelectorAll('#loginScreen .phase')], p = phases[loginStep % phases.length], hero = el('loginHero');
@@ -181,7 +181,7 @@
     }).join('');
     el('wardrobe').innerHTML = I.OUTFITS.map(o => {
       const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
-      const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? (o.earn.hours ? [`${o.earn.hours}h worked`, 'dim'] : ['Win a week', 'dim']) : [`Shop · ${num(o.price)}`, 'dim'];
+      const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? [G.earnProgress(o).short, 'dim'] : [`Shop · ${num(o.price)}`, 'dim'];
       return `<button class="look ${on ? 'on' : ''} ${have ? '' : 'locked'}" data-look="${o.id}">${heroSprite(o.id, { w: 124, h: 106, size: 1.25, dye: on ? S.dye : 'none' })}<b>${o.name}</b><small class="perk">${I.perkText(o) || 'No perk'}</small><small class="${state[1]}">${state[0]}</small></button>`;
     }).join('');
     el('dyes').innerHTML = I.DYES.map(d => {
@@ -274,9 +274,9 @@
       if (on) btn = '<button class="btn sm goldline" disabled>Wearing</button>';
       else if (have) btn = `<button class="btn sm" data-wear="${o.id}">Wear</button>`;
       else if (o.earn) btn = can ? `<button class="btn sm go" data-buy="outfit:${o.id}">Claim it</button>`
-        : `<button class="btn sm ghost" disabled>${o.earn.hours ? `${Math.ceil(o.earn.hours - S.totalSec / 3600)}h to go` : 'Not yet won'}</button>`;
+        : `<button class="btn sm ghost" disabled>${G.earnProgress(o).left}</button>`;
       else btn = buyBtn('outfit', o.id, o.price);
-      const how = o.earn && o.earn.hours ? `${o.how} (you: ${Math.floor(S.totalSec / 3600)}h)` : o.how;
+      const how = o.earn && G.earnProgress(o).you && !have ? `${o.how} (${G.earnProgress(o).you})` : o.how;
       return `<div class="lookcard ${on ? 'on' : ''}"><div class="stage">${heroSprite(o.id, { w: 200, h: 170, size: 2, ground: 10 })}</div>
         <div class="body"><b>${o.name}</b><small>${how}</small><small class="perk">${I.perkText(o) || 'No perk'}</small>${btn}</div></div>`;
     }).join('');

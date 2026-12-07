@@ -58,7 +58,8 @@ window.ITEMS = (() => {
 // figure's body is across its frame (in sheet pixels), so it can be centered whatever the frame's padding.
   // `perk` is a bonus while the outfit is worn: dmgPct and hpPct multiply damage and max HP (0.1 = +10%), spd, crit
   // and gold add like gear. Perks only help the battle; nothing raises XP, so the level board stays about study time.
-  // `earn` outfits can't be bought: 'hours' needs that many hours studied, 'week' needs a weekly win.
+  // `earn` outfits can't be bought: 'hours' needs that many hours worked, 'week' a weekly win on a group board,
+  // 'streak' that many days in a row (best run ever), 'duels' that many duel wins.
   const OUTFITS = [
     { id: 'wanderer', cx: 79, name: 'Wanderer', how: 'Your starting look', price: 0, perk: {}, dir: 'hero', fw: 162, fh: 162, foot: 112, scale: 3.4, big: 1,
       anims: { idle: ['idle', 10], attack1: ['attack1', 7], attack3: ['attack3', 8], take_hit: ['take_hit', 3], run: ['run', 8], death: ['death', 7] } },
@@ -72,6 +73,14 @@ window.ITEMS = (() => {
       anims: { idle: ['Idle', 6], attack1: ['Attack1', 6], attack3: ['Attack1', 6], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 11] } },
     { id: 'queen', cx: 81, name: 'The Queen', how: 'Earned by winning a week on a group board', earn: { week: true }, perk: { dmgPct: 0.08, hpPct: 0.08, spd: 0.06 }, dir: 'skins/medieval-king-2', fw: 160, fh: 111, foot: 104, scale: 3.4, big: 1,
       anims: { idle: ['Idle', 8], attack1: ['Attack1', 4], attack3: ['Attack1', 4], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 6] } },
+    { id: 'huntress', cx: 75, name: 'Huntress', how: 'Spear and a hooded cloak', price: 9000, perk: { crit: 0.06, spd: 0.04 }, dir: 'skins/huntress', fw: 150, fh: 150, foot: 96, scale: 4.4, big: 0.8,
+      anims: { idle: ['Idle', 8], attack1: ['Attack1', 5], attack3: ['Attack2', 5], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 8] } },
+    { id: 'monk', cx: 101, name: 'Wandering Monk', how: 'Earned by working 14 days in a row', earn: { streak: 14 }, perk: { spd: 0.1, hpPct: 0.05 }, dir: 'skins/martial-hero-2', fw: 200, fh: 200, foot: 127, scale: 3.2, big: 1.05,
+      anims: { idle: ['Idle', 4], attack1: ['Attack1', 4], attack3: ['Attack2', 4], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 7] } },
+    { id: 'warlock', cx: 135, name: 'Warlock', how: 'Earned by winning 3 duels', earn: { duels: 3 }, perk: { dmgPct: 0.1, crit: 0.04 }, dir: 'skins/evil-wizard-2', fw: 250, fh: 250, foot: 166, scale: 2.45, big: 1.4,
+      anims: { idle: ['Idle', 8], attack1: ['Attack1', 8], attack3: ['Attack2', 8], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 7] } },
+    { id: 'archmage', cx: 106, name: 'Archmage', how: 'Earned at 250 hours worked', earn: { hours: 250 }, perk: { dmgPct: 0.12, gold: 0.1 }, dir: 'skins/wizard', fw: 231, fh: 190, foot: 140, scale: 2.15, big: 1.55,
+      anims: { idle: ['Idle', 6], attack1: ['Attack1', 8], attack3: ['Attack2', 8], take_hit: ['TakeHit', 4], run: ['Run', 8], death: ['Death', 7] } },
   ];
 
   // Dyes tint the hero (any outfit). Looks only.
