@@ -105,7 +105,40 @@
   }
 
   // ---------- drawing ----------
+  // No duel today: the arena previews the challenge being set up below, and updates as you pick.
+  function preview() {
+    const rv = rivals.find(r => r.id === form.rival), gold = Math.max(0, Math.floor(+form.gold || 0)), it = form.item && I.byId[form.item];
+    const coin = `<img src="${I.icon('E_Gold01')}" alt="">`, itImg = x => `<img src="${I.icon(x.icon)}" alt="">`;
+    const when = form.day === 0 ? 'Today' : form.day === 1 ? 'Tomorrow' : dayOf(form.day).toLocaleDateString(undefined, { weekday: 'long' });
+    const mine = [gold ? `${coin}${num(gold)}` : '', it ? `${itImg(it)}${esc(it.name)}` : ''].filter(Boolean).join('<span class="dim">+</span>') || '<span class="dim">No stake yet</span>';
+    const theirs = gold || it ? `Matches ${[gold ? num(gold) : '', it ? 'an item' : ''].filter(Boolean).join(' + ')}` : 'Just bragging rights';
+    const pot = gold || it ? `<div class="da-pot preview">
+        <span class="da-pot-top"><span class="kicker">Winner takes</span>${gold ? `<b class="pot-gold">${coin}${num(gold * 2)} gold</b>` : ''}</span>
+        ${it ? `<span class="da-pot-items">${itImg(it)}<span class="grow">Your ${esc(it.name)}</span><span class="dim">+</span><span class="da-mystery">?</span><span class="grow" style="text-align:right">${rv ? esc(rv.name) + "'s" : 'Their'} pick, worth ${num(it.price)}+</span></span>` : ''}
+      </div>` : '<div class="da-pot preview"><span class="kicker">Winner takes</span><span class="small" style="color:#c9c2b4">Bragging rights. Add gold or an item below to raise the stakes.</span></div>';
+    return `<section class="duel-arena scene-town"><div class="shade"></div>
+      <div class="da-grid">
+        <div class="da-side"><span class="kicker">You</span><b>${esc(L().auth.name)}</b><span class="small" style="color:#c9c2b4">Level ${S.level} · ${esc(G.outfitOf(S.outfit).name)}</span>
+          <span class="da-stake">${mine}</span>
+          ${heroSprite(S.outfit, { w: 220, h: 180, size: 2, dye: S.dye })}</div>
+        <div class="da-mid">
+          <span class="da-tag preview">Challenge preview · ${esc(when)}</span>
+          <span class="da-vs">VS</span>
+          <span class="small" style="color:#c9c2b4;text-align:center;line-height:1.5">${form.day === 0 ? 'From when they accept until midnight.' : 'Midnight to midnight.'} Whoever puts in more hours takes the pot.</span>
+          ${pot}
+          <div class="row da-send"><button class="btn go big" data-dact="send" ${busy || !rv ? 'disabled' : ''}>Send challenge</button>
+            <span class="note">${rv ? `Your stake is held until ${esc(rv.name)} answers.` : 'Pick who to challenge below.'}</span></div>
+        </div>
+        <div class="da-side"><span class="kicker rv">Rival</span>${rv
+          ? `<b>${esc(rv.name)}</b><span class="small" style="color:#c9c2b4">Level ${rv.level} · ${esc(rv.group_name)}</span><span class="da-stake theirs">${theirs}</span>
+             <div class="da-rival-spr">${heroSprite(rv.outfit, { w: 220, h: 180, size: 2, flip: true })}</div>`
+          : `<b class="dim">Who's it going to be?</b><span class="small dim">Pick a rival below</span><span class="da-stake theirs">Waiting for a rival</span>
+             <div class="da-rival-spr ghost">${heroSprite('wanderer', { w: 220, h: 180, size: 2, flip: true })}</div>`}</div>
+      </div></section>`;
+  }
+
   function arena(d) {
+    if (!d && rivals.length) return preview();
     if (!d) return `<section class="duel-arena empty scene-town"><div class="shade"></div><div class="da-empty">
       <span class="pb-title">No duel today</span><span class="small" style="color:#c9c2b4">Challenge someone below. Whoever puts in more hours that day takes the pot.</span></div></section>`;
     const me = myLive(d), them = d.rival_seconds, total = me + them, myPct = total ? Math.round(100 * me / total) : 50;
