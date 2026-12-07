@@ -153,7 +153,7 @@
     const S = GAME.S, days = {}, cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
     const min = GAME.dayKey(cutoff);
     for (const [d, sec] of Object.entries(S.days)) if (d >= min) days[d] = Math.round(sec);
-    const payload = { days, lvl: S.level, display_name: auth.name, look: S.outfit, studying: GAME.studying() };
+    const payload = { days, lvl: S.level, display_name: auth.name, look: S.outfit, studying: GAME.studying(), born: S.born || 0 };
     const sig = JSON.stringify(payload);
     if (!force && sig === lastPush) return;
     await rpc('report_days', payload);

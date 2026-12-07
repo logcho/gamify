@@ -106,7 +106,7 @@
       const lb = L();
       if (!lb || !lb.auth) return G.resetProgress();
       if (!confirm('Start over? This wipes your hero (level, gold, gear, stats and history) on every device and takes your hours off the boards.')) return;
-      run(async () => { await lb.rpc('reset_progress'); G.resetProgress(true); });
+      run(async () => { await lb.rpc('reset_progress', { at: Date.now() }); G.resetProgress(true); });
     }
     if (a.dataset.pact === 'reset') { const lb = L(); run(() => lb.sendReset(lb.auth.user.email), `Reset link sent to ${lb.auth.user.email}. Open it on this device.`); }
   });

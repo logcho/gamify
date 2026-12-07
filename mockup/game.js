@@ -38,6 +38,7 @@ const S = {
   level: 1, xp: 0, points: 0, stats: { str: 0, vit: 0, agi: 0, luk: 0 },
   gold: 0, unbanked: 0, hp: 100, stage: 1, best: 1, kill: 0, farm: 0,
   totalSec: 0, days: {}, sessions: [], session: null, simUntil: 0, solved: 0,
+  born: Date.now(),   // when this hero was created; the board ignores hours from heroes older than the last Start over
   // gear and looks (items.js): equipped item ids by slot, the bag ([{ id, n, fresh }]), owned outfits and dyes
   gear: { weapon: null, helm: null, armor: null, boots: null, charm: null, charm2: null },
   bag: [], looks: ['wanderer'], outfit: 'wanderer', dyes: ['none'], dye: 'none',
@@ -740,6 +741,7 @@ function loadSave() {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (!d) return false;
     for (const k of Object.keys(S)) if (k in d) S[k] = k === 'stats' || k === 'gear' ? Object.assign(S[k], d[k]) : d[k];
+    S.born = +d.born || 0;   // saves from before this field existed count as old
     S.stage = Math.max(1, S.stage | 0);
     S.bag = (S.bag || []).filter(b => b && IT.byId[b.id]);   // drop anything a newer catalog removed
     for (const k in S.gear) if (S.gear[k] && !IT.byId[S.gear[k]]) S.gear[k] = null;

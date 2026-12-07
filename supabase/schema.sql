@@ -20,6 +20,9 @@ alter table public.profiles add column if not exists global_visible boolean not 
 -- the outfit the hero wears (shown on the podium) and when the current study session started (null when not studying)
 alter table public.profiles add column if not exists outfit text not null default 'wanderer' check (outfit ~ '^[a-z0-9]{1,20}$');
 alter table public.profiles add column if not exists studying_since timestamptz;
+-- When the player last pressed Start over (their browser's clock, ms). Hours from a hero created before
+-- then are ignored, so an old device or a stale page can't put the old hours back.
+alter table public.profiles add column if not exists reset_at bigint not null default 0;
 
 create table if not exists public.study_days (
   user_id uuid not null references public.profiles on delete cascade,
@@ -87,11 +90,13 @@ create policy "members read membership" on public.group_members for select to au
 -- The game sends its daily totals for the last 30 days. A day's total only ever goes up, so a second device
 -- with less time logged can't wipe out the first one's.
 drop function if exists public.report_days(jsonb, int, text);
-create or replace function public.report_days(days jsonb, lvl int, display_name text, look text default 'wanderer', studying boolean default false)
+drop function if exists public.report_days(jsonb, int, text, text, boolean);
+create or replace function public.report_days(days jsonb, lvl int, display_name text, look text default 'wanderer', studying boolean default false, born bigint default 0)
 returns void language plpgsql security invoker set search_path = public as $$
 declare o text := case when look ~ '^[a-z0-9]{1,20}$' then look else 'wanderer' end;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
+  if coalesce(born, 0) < coalesce((select reset_at from profiles where id = auth.uid()), 0) then return; end if;   -- a hero from before Start over
   insert into profiles (id, name, level, outfit, studying_since)
     values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, case when studying then now() end)
     on conflict (id) do update set name = excluded.name, level = excluded.level, outfit = excluded.outfit, updated_at = now(),
@@ -438,13 +443,15 @@ end $$;
 
 -- Start over: clears this player's hours from every board, their cloud hero, and their level on the board.
 -- Today's duels keep going, counting only time worked after the reset.
-create or replace function reset_progress()
+drop function if exists public.reset_progress();
+create or replace function public.reset_progress(at bigint default null)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'Please log in again.'; end if;
   delete from study_days where user_id = auth.uid();
   delete from heroes where user_id = auth.uid();
-  update profiles set level = 1, outfit = 'wanderer', studying_since = null, updated_at = now() where id = auth.uid();
+  update profiles set level = 1, outfit = 'wanderer', studying_since = null, updated_at = now(),
+    reset_at = coalesce(at, (extract(epoch from now()) * 1000)::bigint) where id = auth.uid();
   update duels set c_base = 0 where challenger = auth.uid() and status in ('pending', 'active');
   update duels set o_base = 0 where opponent = auth.uid() and status in ('pending', 'active');
 end $$;
@@ -454,11 +461,11 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'public.report_days(jsonb, int, text, text, boolean)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
+    'public.report_days(jsonb, int, text, text, boolean, bigint)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
     'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',
-    'public.duel_cancel(uuid)', 'public.duels_mine()', 'public.hero_get()', 'public.hero_put(jsonb, bigint, bigint)', 'public.reset_progress()']
+    'public.duel_cancel(uuid)', 'public.duels_mine()', 'public.hero_get()', 'public.hero_put(jsonb, bigint, bigint)', 'public.reset_progress(bigint)']
   loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
