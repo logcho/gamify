@@ -22,6 +22,11 @@
   const fresh = s => (s.level || 1) <= 1 && (s.totalSec || 0) < 600;
   const brief = s => `level ${s.level || 1}, ${Math.floor(s.gold || 0).toLocaleString()} gold`;
 
+  // Hours wait for this check, so a device holding an old hero can't put hours back after a reset elsewhere.
+  let held = false;
+  const done = () => { if (held) { held = false; L().sync(true); } };
+  const hold = () => { held = true; };
+
   function take(cloud) { mark(cloud.saved_at, sigOf(cloud.save)); G.adoptSave(cloud.save); }
 
   async function upload(base) {
@@ -38,18 +43,19 @@
     uid = lb.auth.user.id; busy = true;
     try {
       const rows = await lb.rpc('hero_get'), cloud = rows && rows[0], rec = marks()[uid], here = sigOf(G.S);
-      if (!cloud) { await upload(null); synced = true; return; }        // first cloud save for this account
+      if (!cloud && rec) return G.resetProgress(true);   // we'd synced before, so the account was reset on another device
+      if (!cloud) { await upload(null); synced = true; done(); return; }   // first cloud save for this account
       const there = sigOf(cloud.save);
-      if (here === there) { mark(cloud.saved_at, here); synced = true; return; }
+      if (here === there) { mark(cloud.saved_at, here); synced = true; done(); return; }
       if (!rec) {   // this browser meets the account's hero for the first time
         if (fresh(G.S) || confirm(`Your account already has a hero (${brief(cloud.save)}).\n\nOK: play that hero here.\nCancel: keep this browser's hero (${brief(G.S)}) and save it to your account instead.`)) return take(cloud);
-        await upload(cloud.saved_at); synced = true; return;
+        await upload(cloud.saved_at); synced = true; done(); return;
       }
-      if (cloud.saved_at === rec.at) { if (here !== rec.sig) await upload(rec.at); synced = true; return; }
-      if (rec.prev !== undefined && cloud.saved_at === rec.prev) { await upload(rec.prev); synced = true; return; }   // our send on leaving didn't land
+      if (cloud.saved_at === rec.at) { if (here !== rec.sig) await upload(rec.at); synced = true; done(); return; }
+      if (rec.prev !== undefined && cloud.saved_at === rec.prev) { await upload(rec.prev); synced = true; done(); return; }   // our send on leaving didn't land
       // Another device saved since this browser last synced.
       if (here === rec.sig || confirm(`Your hero changed on another device (${brief(cloud.save)}) and here (${brief(G.S)}).\n\nOK: load the other device's hero.\nCancel: keep this one and save it to your account.`)) return take(cloud);
-      await upload(cloud.saved_at); synced = true;
+      await upload(cloud.saved_at); synced = true; done();
     } catch (e) { /* offline or signed out: try again later */ }
     finally { busy = false; }
   }
@@ -82,8 +88,8 @@
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else pull(); });
   addEventListener('pagehide', leave);
-  setInterval(flush, EVERY);
+  setInterval(() => synced ? flush() : pull(), EVERY);   // keep trying if the first check failed (offline)
   pull();
 
-  window.CLOUD = { pull, flush, get synced() { return synced; } };
+  window.CLOUD = { pull, flush, hold, get synced() { return synced; } };
 })();

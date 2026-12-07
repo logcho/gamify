@@ -436,6 +436,19 @@ begin
   return at;
 end $$;
 
+-- Start over: clears this player's hours from every board, their cloud hero, and their level on the board.
+-- Today's duels keep going, counting only time worked after the reset.
+create or replace function reset_progress()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Please log in again.'; end if;
+  delete from study_days where user_id = auth.uid();
+  delete from heroes where user_id = auth.uid();
+  update profiles set level = 1, outfit = 'wanderer', studying_since = null, updated_at = now() where id = auth.uid();
+  update duels set c_base = 0 where challenger = auth.uid() and status in ('pending', 'active');
+  update duels set o_base = 0 where opponent = auth.uid() and status in ('pending', 'active');
+end $$;
+
 -- Who may run what.
 do $$
 declare f text;
@@ -445,7 +458,7 @@ begin
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
     'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',
-    'public.duel_cancel(uuid)', 'public.duels_mine()', 'public.hero_get()', 'public.hero_put(jsonb, bigint, bigint)']
+    'public.duel_cancel(uuid)', 'public.duels_mine()', 'public.hero_get()', 'public.hero_put(jsonb, bigint, bigint)', 'public.reset_progress()']
   loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

@@ -149,6 +149,7 @@
   // Skips the call if nothing changed.
   async function push(force = false) {
     if (!configured || !auth) return;
+    if (window.CLOUD && !window.CLOUD.synced) { window.CLOUD.hold(); return; }   // sent once the cloud save has checked in
     const S = GAME.S, days = {}, cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
     const min = GAME.dayKey(cutoff);
     for (const [d, sec] of Object.entries(S.days)) if (d >= min) days[d] = Math.round(sec);

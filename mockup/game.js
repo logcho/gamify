@@ -762,10 +762,11 @@ function adoptSave(d) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch {}
   location.reload();
 }
-function resetProgress() {
-  if (!confirm('Start over? This wipes your hero\'s level, gold, gear, stats and history.')) return;
+// force: skip the question (the caller already asked, or the account was reset on another device).
+function resetProgress(force = false) {
+  if (!force && !confirm('Start over? This wipes your hero\'s level, gold, gear, stats and history.')) return;
   resetting = true;   // stop the autosave from writing the old state back while the page unloads
-  localStorage.removeItem(SAVE_KEY); localStorage.removeItem('gamify:solved');
+  localStorage.removeItem(SAVE_KEY); localStorage.removeItem('gamify:solved'); localStorage.removeItem('gamify:cloud');
   location.reload();
 }
 loaded = loadSave();
