@@ -162,7 +162,13 @@
   let selected = null, bagTab = 'all';   // selected: { i } a bag slot, or { slot } an equipped slot
   function renderInventory() {
     el('invHero').innerHTML = heroSprite(S.outfit, { w: 370, h: 320, size: 2.8, ground: 40, dye: S.dye });
-    el('invOutfit').textContent = G.outfitOf(S.outfit).name;
+    const cp = G.petOf(S.pet);
+    el('invOutfit').innerHTML = esc(G.outfitOf(S.outfit).name) + (cp ? ` · with <b>${esc(cp.name)}</b>` : '');
+    el('invPet').innerHTML = cp ? petHtml(cp.id, { size: 96, w: 120 }) : '';
+    if (cp) { const pp = G.pouch();
+      el('invCompanion').innerHTML = `<span class="ibox comp-box" style="--s:60px">${petHtml(cp.id, { size: 50, w: 56 })}</span>
+        <span class="stack-xs grow"><span class="sl">Companion</span><b>${esc(cp.name)}</b><small class="dim">${pp.rate} gold/h · pouch <b class="gold-t">${num(pp.gold)}</b> / ${num(pp.cap)}</small></span><a href="#pets" class="small">Pets</a>`;
+    } else el('invCompanion').innerHTML = `<span class="ibox empty" style="--s:60px"></span><span class="stack-xs grow"><span class="sl">Companion</span><small class="dim">None yet. A pet earns gold every hour, even while you're away.</small></span><a href="#pets" class="small">Find one</a>`;
     const dye = I.DYES.find(d => d.id === S.dye);
     el('invEquipped').innerHTML = I.SLOTS.map(sl => {
       const it = I.byId[S.gear[sl.id]], open = G.slotOpen(sl.id), sel = selected && selected.slot === sl.id;
@@ -278,9 +284,9 @@
   }
   function renderPets() {
     const p = G.petOf(S.pet);
-    el('petHero').innerHTML = heroSprite(S.outfit, { w: 370, h: 300, size: 2.6, ground: 34, dye: S.dye });
-    el('petStand').innerHTML = p ? petHtml(p.id, { size: 84 }) : '';
-    el('petTag').innerHTML = p ? `Companion <b>${esc(p.name)}</b>` : 'No companion yet';
+    el('petStand').innerHTML = p ? petHtml(p.id, { size: 210, w: 340 }) : '<span class="dim small pet-none">No companion yet. Adopt or find a pet below.</span>';
+    el('petTag').innerHTML = p ? `Companion <b>${esc(p.name)}</b>` : '';
+    el('petStand').parentNode.classList.toggle('empty', !p);
     renderPouch();
     const shown = I.PETS.filter(x => !x.secret || S.pets.includes(x.id));
     const hidden = I.PETS.length - shown.length;

@@ -152,10 +152,11 @@
   <section class="view" data-view="inventory" hidden>
     <div class="cols inv-cols">
       <section class="stack inv-left">
-        <div class="yard scene-yard small-yard"><div class="shade"></div><div class="yard-hero" id="invHero"></div><div class="yard-tag">Outfit <b id="invOutfit"></b></div></div>
+        <div class="yard scene-yard small-yard"><div class="shade"></div><div class="yard-hero" id="invHero"></div><div class="yard-pet" id="invPet"></div><div class="yard-tag">Outfit <b id="invOutfit"></b></div></div>
         <div class="panel">
           <h2 class="h2l sm">Equipped</h2>
           <div class="eq-grid" id="invEquipped"></div>
+          <div class="divider companion-row" id="invCompanion"></div>
           <div class="divider small dim" id="invBonus"></div>
         </div>
       </section>
@@ -177,7 +178,7 @@
   <section class="view" data-view="pets" hidden>
     <div class="cols inv-cols">
       <section class="stack inv-left">
-        <div class="yard scene-yard pet-yard"><div class="shade"></div><div class="yard-hero" id="petHero"></div><div class="pet-stand" id="petStand"></div><div class="yard-tag" id="petTag"></div></div>
+        <div class="yard scene-yard pet-yard"><div class="shade"></div><div class="pet-shadow"></div><div class="pet-stand" id="petStand"></div><div class="yard-tag" id="petTag"></div></div>
         <div class="panel accent stack-s" id="pouchPanel"></div>
       </section>
       <section class="panel grow">

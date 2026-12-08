@@ -31,9 +31,10 @@
 
   // A pet in a box about `size` px tall (the size a 32 px pet is drawn; bigger sheets are scaled to match).
   // `unknown` draws it as a dark silhouette, for wild pets not met yet.
-  window.petHtml = (id, { size = 96, unknown = false } = {}) => {
+  // `w` sets the box width (default 1.4 × size); `flip` turns it to face left.
+  window.petHtml = (id, { size = 96, unknown = false, w = 0, flip = false } = {}) => {
     const p = ITEMS.PETS.find(x => x.id === id); if (!p) return '';
-    const s = size / 96 * Math.min(3.5, 96 / p.fh), cx = (p.cx ?? p.fw / 2) * s;
-    return `<span class="pet-box" style="width:${Math.round(size * 1.4)}px;height:${Math.round(size * (p.fly ? 1.25 : 1))}px"><span class="pet pet-${p.id}${unknown ? ' unknown' : ''}${p.fly ? ' fly' : ''}" style="--s:${s};left:calc(50% - ${cx}px)"></span></span>`;
+    const s = size / 96 * Math.min(3.5, 96 / p.fh), cx = (flip ? p.fw - (p.cx ?? p.fw / 2) : (p.cx ?? p.fw / 2)) * s;
+    return `<span class="pet-box" style="width:${Math.round(w || size * 1.4)}px;height:${Math.round(size * (p.fly ? 1.25 : 1))}px"><span class="pet pet-${p.id}${unknown ? ' unknown' : ''}${p.fly ? ' fly' : ''}" style="--s:${s};left:calc(50% - ${cx}px)${flip ? ';transform:scaleX(-1)' : ''}"></span></span>`;
   };
 })();

@@ -10,12 +10,12 @@
   let card = { uid: null, data: null, err: '' };   // another player's profile (#profile/<id>), fetched once per visit
 
   // The banner: wallpaper, hero, name and four numbers. The same for your profile and anyone else's.
-  function banner({ name, level, outfit, dye, wall, studying, sub, stats }) {
-    const w = I.wallOf(wall), o = G.outfitOf(outfit);
+  function banner({ name, level, outfit, dye, wall, studying, sub, stats, pet }) {
+    const w = I.wallOf(wall), o = G.outfitOf(outfit), pt = G.petOf(pet);
     return `<section class="profile-banner"><div class="pb-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></div><div class="shade"></div>
         <div class="pb-inner">
-          <div class="pb-hero">${heroSprite(outfit, { w: 200, h: 210, size: 2.2, ground: 4, dye, fight: studying })}</div>
-          <div class="stack-s pb-name"><span class="kicker">Level ${level} · ${esc(o.name)} outfit</span><span class="pb-title">${esc(name)}</span>
+          <div class="pb-hero">${heroSprite(outfit, { w: 200, h: 210, size: 2.2, ground: 4, dye, fight: studying })}${pt ? `<span class="pb-pet">${petHtml(pt.id, { size: 80, w: 100 })}</span>` : ''}</div>
+          <div class="stack-s pb-name"><span class="kicker">Level ${level} · ${esc(o.name)} outfit${pt ? ` · ${esc(pt.name)}` : ''}</span><span class="pb-title">${esc(name)}</span>
             <span class="small" style="color:#c9c2b4">${studying ? '<b class="good">Working now</b> · ' : ''}${sub}</span></div>
           <div class="pb-stats">${stats.map(([v, l]) => `<div class="pb-stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
         </div>
@@ -52,11 +52,12 @@
     if (!p) { root.innerHTML = `<div class="stack-s">${back}<h1>Player profile</h1></div>${card.err ? `<p class="msg err">${esc(card.err)}</p>` : '<p class="dim">Loading…</p>'}`; return; }
     const since = p.first_day ? new Date(p.first_day + 'T12:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
     const shared = p.groups || [];
-    root.innerHTML = `<div class="stack-s">${back}</div>` + banner({ name: p.name, level: p.level, outfit: p.outfit, dye: p.dye, wall: p.wall, studying: !!p.studying_since,
+    root.innerHTML = `<div class="stack-s">${back}</div>` + banner({ name: p.name, level: p.level, outfit: p.outfit, dye: p.dye, wall: p.wall, pet: p.pet, studying: !!p.studying_since,
         sub: shared.length ? `In ${shared.length === 1 ? 'a group with you' : shared.length + ' groups with you'}` : 'On the global board',
         stats: [[hrs(p.total_seconds), 'All time'], [hrs(p.week_seconds), 'This week'], [`${p.streak} day${p.streak === 1 ? '' : 's'}`, 'Streak'], [hrs(p.today_seconds), 'Today']] }) + `
       <div class="cols">
         <section class="stack grow"><div class="panel"><h2>About</h2>
+          ${G.petOf(p.pet) ? (x => `<div class="row divider-top"><span class="row-pet">${petHtml(x.id, { size: 34, w: 40, unknown: false })}</span><span class="stack-xs grow"><b>Companion · ${esc(x.name)}</b><small class="dim">${x.rarity}${x.wild != null ? ' · found in the wild' : x.secret ? ' · a secret pet' : x.earn ? ' · earned' : ' · adopted'}</small></span><a href="#pets" class="small">See all pets</a></div>`)(G.petOf(p.pet)) : ''}
           <div class="row divider-top"><span class="stack-xs grow"><b>Groups you share</b><small class="dim">${shared.length ? shared.map(esc).join(' · ') : 'None. You can see this profile because they show on the global board.'}</small></span></div>
           ${since ? `<div class="row divider-top"><span class="stack-xs grow"><b>Working since</b><small class="dim">${esc(since)}</small></span></div>` : ''}
           <div class="row divider-top"><span class="stack-xs grow"><b>Wallpaper</b><small class="dim">${esc(I.wallOf(p.wall).name)}</small></span><a href="#shop" class="small">Wallpapers in the shop</a></div>
@@ -111,7 +112,7 @@
     const stats = [[hrs(S.totalSec), 'All time'], [hrs(G.weekSec()), 'This week'], [`${st} day${st === 1 ? '' : 's'}`, 'Streak'], rank || [String(lb.groups.length), lb.groups.length === 1 ? 'Group' : 'Groups']];
     const groups = lb.groups.map(g => esc(g.name) + (g.is_owner ? ' (owner)' : '')).join(' · ');
     root.innerHTML = head + flash + `
-      ${banner({ name: auth.name, level: S.level, outfit: S.outfit, dye: S.dye, wall: S.wall, studying: G.studying(),
+      ${banner({ name: auth.name, level: S.level, outfit: S.outfit, dye: S.dye, wall: S.wall, pet: S.pet, studying: G.studying(),
         sub: lb.groups.length ? `In ${lb.groups.length} group${lb.groups.length === 1 ? '' : 's'}` : 'Not in a group yet', stats })}
       <div class="cols">
         <section class="stack grow">
@@ -122,6 +123,8 @@
               <small>Shown on every board you're on. Up to 24 characters.</small></form>
             <label class="toggle divider-top"><span class="stack-xs grow"><b>Show my name on the global board</b><small class="dim">Off: you still count, but your name isn't listed. Group boards always show it.</small></span>
               <input type="checkbox" id="visibleBox2" ${lb.visible ? 'checked' : ''}><i></i></label>
+            ${G.petOf(S.pet) ? `<div class="row divider-top"><span class="row-pet">${petHtml(S.pet, { size: 34, w: 40 })}</span><span class="stack-xs grow"><b>Companion · ${esc(G.petOf(S.pet).name)}</b><small class="dim">Stands beside your hero on the podium and on your profile.</small></span><a href="#pets" class="small">Change on Pets</a></div>`
+              : `<div class="row divider-top"><span class="stack-xs grow"><b>Companion</b><small class="dim">None yet. Your companion stands beside your hero on the podium and on your profile.</small></span><a href="#pets" class="small">Find a pet</a></div>`}
             <div class="row divider-top"><span class="stack-xs grow"><b>Groups</b><small class="dim">${groups || 'None yet'}</small></span><a href="#groups" class="small">Manage groups</a></div>
           </div>
           <div class="panel">

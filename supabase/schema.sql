@@ -23,6 +23,8 @@ alter table public.profiles add column if not exists studying_since timestamptz;
 -- looks others see on your profile card: the dye on your hero and your profile wallpaper (bought in the shop)
 alter table public.profiles add column if not exists dye text not null default 'none' check (dye ~ '^[a-z0-9]{1,20}$');
 alter table public.profiles add column if not exists wall text not null default 'town' check (wall ~ '^[a-z0-9]{1,20}$');
+-- the companion pet that stands beside the hero ('' for none)
+alter table public.profiles add column if not exists pet text not null default '' check (pet ~ '^[a-z0-9]{0,20}$');
 -- badges the hero has earned (ids from mockup/badges.js), shown on the profile card
 alter table public.profiles add column if not exists badges text[] not null default '{}' check (cardinality(badges) <= 40);
 -- When the player last pressed Start over (their browser's clock, ms). Hours from a hero created before
@@ -98,21 +100,24 @@ drop function if exists public.report_days(jsonb, int, text);
 drop function if exists public.report_days(jsonb, int, text, text, boolean);
 drop function if exists public.report_days(jsonb, int, text, text, boolean, bigint);
 drop function if exists public.report_days(jsonb, int, text, text, boolean, bigint, text, text);
+drop function if exists public.report_days(jsonb, int, text, text, boolean, bigint, text, text, text[]);   -- gained companion
 create or replace function public.report_days(days jsonb, lvl int, display_name text, look text default 'wanderer', studying boolean default false, born bigint default 0,
-                                              tint text default 'none', backdrop text default 'town', honors text[] default null)
+                                              tint text default 'none', backdrop text default 'town', honors text[] default null, companion text default null)
 returns void language plpgsql security invoker set search_path = public as $$
 declare o text := case when look ~ '^[a-z0-9]{1,20}$' then look else 'wanderer' end;
         dy text := case when tint ~ '^[a-z0-9]{1,20}$' then tint else 'none' end;
         wl text := case when backdrop ~ '^[a-z0-9]{1,20}$' then backdrop else 'town' end;
         bd text[] := case when honors is null then null   -- null: an older page that doesn't send badges; keep what's stored
                      else (select coalesce(array_agg(distinct x order by x), '{}') from unnest(honors[1:40]) x where x ~ '^[a-z0-9]{1,20}$') end;
+        pt text := case when companion is null then null   -- null: an older page that doesn't send a pet; keep what's stored
+                        when companion ~ '^[a-z0-9]{0,20}$' then companion else '' end;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
   if coalesce(born, 0) < coalesce((select reset_at from profiles where id = auth.uid()), 0) then return; end if;   -- a hero from before Start over
-  insert into profiles (id, name, level, outfit, dye, wall, badges, studying_since)
-    values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, dy, wl, coalesce(bd, '{}'), case when studying then now() end)
+  insert into profiles (id, name, level, outfit, dye, wall, badges, pet, studying_since)
+    values (auth.uid(), left(trim(display_name), 24), greatest(1, lvl), o, dy, wl, coalesce(bd, '{}'), coalesce(pt, ''), case when studying then now() end)
     on conflict (id) do update set name = excluded.name, level = excluded.level, outfit = excluded.outfit, dye = excluded.dye, wall = excluded.wall,
-      badges = coalesce(bd, profiles.badges),
+      badges = coalesce(bd, profiles.badges), pet = coalesce(pt, profiles.pet),
       updated_at = now(), studying_since = case when studying then coalesce(profiles.studying_since, now()) end;
   insert into study_days (user_id, day, seconds)
     select auth.uid(), d.key::date, least(43200, greatest(0, round(d.value::numeric)::int))
@@ -126,7 +131,7 @@ end $$;
 drop function if exists public.profile_card(uuid, date, date);   -- its columns changed
 create or replace function public.profile_card(uid uuid, week_start date, today date)
 returns table (id uuid, name text, level int, outfit text, dye text, wall text, badges text[], studying_since timestamptz,
-               week_seconds bigint, total_seconds bigint, today_seconds bigint, streak int, first_day date, groups text[])
+               week_seconds bigint, total_seconds bigint, today_seconds bigint, streak int, first_day date, groups text[], pet text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
@@ -151,7 +156,8 @@ begin
            (select min(x.day) from d x where x.seconds > 0),
            coalesce((select array_agg(g.name order by g.name) from groups g
                      where exists (select 1 from group_members m where m.group_id = g.id and m.user_id = uid)
-                       and exists (select 1 from group_members m where m.group_id = g.id and m.user_id = auth.uid())), '{}')
+                       and exists (select 1 from group_members m where m.group_id = g.id and m.user_id = auth.uid())), '{}'),
+           p.pet
     from profiles p where p.id = uid;
 end $$;
 
@@ -280,10 +286,10 @@ drop function if exists public.leaderboard(date);
 -- studying_since is only returned while the player's game has checked in during the last 5 minutes,
 -- so a closed laptop doesn't show as "studying now" forever.
 drop function if exists public.leaderboard(date, uuid, text);
-drop function if exists public.leaderboard(date, uuid, text, date);   -- the return type gained dye
+drop function if exists public.leaderboard(date, uuid, text, date);   -- the return type gained dye, then pet
 create or replace function public.leaderboard(week_start date, gid uuid default null, by text default 'week', today date default null)
 returns table (user_id uuid, name text, level int, week_seconds bigint, total_seconds bigint, today_seconds bigint,
-               outfit text, studying_since timestamptz, last_seen timestamptz, dye text)
+               outfit text, studying_since timestamptz, last_seen timestamptz, dye text, pet text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
@@ -291,7 +297,7 @@ begin
   if gid is not null and not public.is_member(gid) then raise exception 'You''re not in that group.'; end if;
   return query
     with totals as (
-      select p.id, p.name, p.level, p.global_visible, p.outfit, p.dye, p.updated_at,
+      select p.id, p.name, p.level, p.global_visible, p.outfit, p.dye, p.pet, p.updated_at,
              case when p.updated_at > now() - interval '5 minutes' then p.studying_since end as studying,
              coalesce(sum(d.seconds) filter (where d.day >= week_start and d.day < week_start + 7), 0)::bigint as week_s,
              coalesce(sum(d.seconds), 0)::bigint as total_s,
@@ -305,7 +311,7 @@ begin
                                               t.total_s desc) as rn
       from totals t
     )
-    select r.id, r.name, r.level, r.week_s, r.total_s, r.today_s, r.outfit, r.studying, r.updated_at, r.dye from ranked r
+    select r.id, r.name, r.level, r.week_s, r.total_s, r.today_s, r.outfit, r.studying, r.updated_at, r.dye, r.pet from ranked r
     where gid is not null or r.rn <= 100 or r.id = auth.uid()
     order by r.rn;
 end $$;
@@ -499,7 +505,7 @@ begin
   if auth.uid() is null then raise exception 'Please log in again.'; end if;
   delete from study_days where user_id = auth.uid();
   delete from heroes where user_id = auth.uid();
-  update profiles set level = 1, outfit = 'wanderer', dye = 'none', wall = 'town', badges = '{}', studying_since = null, updated_at = now(),
+  update profiles set level = 1, outfit = 'wanderer', dye = 'none', wall = 'town', badges = '{}', pet = '', studying_since = null, updated_at = now(),
     reset_at = coalesce(at, (extract(epoch from now()) * 1000)::bigint) where id = auth.uid();
   update duels set c_base = 0 where challenger = auth.uid() and status in ('pending', 'active');
   update duels set o_base = 0 where opponent = auth.uid() and status in ('pending', 'active');

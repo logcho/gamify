@@ -152,6 +152,7 @@
   // Skips the call if nothing changed, except while the timer runs: then it checks in at least every 2 minutes,
   // because the board only shows someone as working if their game checked in during the last 5. (A background
   // tab doesn't draw frames, so its hours stand still and would otherwise look unchanged.)
+  let petsInDb = true;   // false once report_days turns out not to take a companion yet
   async function push(force = false) {
     if (!configured || !auth) return;
     if (window.CLOUD && !window.CLOUD.synced) { window.CLOUD.hold(); return; }   // sent once the cloud save has checked in
@@ -160,9 +161,14 @@
     for (const [d, sec] of Object.entries(S.days)) if (d >= min) days[d] = Math.round(sec);
     const payload = { days, lvl: S.level, display_name: auth.name, look: S.outfit, studying: GAME.studying(), born: S.born || 0, tint: S.dye || 'none', backdrop: S.wall || 'town',
       honors: window.BADGES ? BADGES.earnedIds() : null };
+    if (petsInDb) payload.companion = S.pet || '';
     const sig = JSON.stringify(payload);
     if (!force && sig === lastPush && !(payload.studying && Date.now() - lastPushAt > 110e3)) return;
-    await rpc('report_days', payload);
+    try { await rpc('report_days', payload); }
+    catch (e) {   // a database that hasn't had the pets update yet: send without the companion
+      if (!petsInDb || !/could not find the function/i.test(e.message)) throw e;
+      petsInDb = false; delete payload.companion; await rpc('report_days', payload);
+    }
     lastPush = sig; lastPushAt = Date.now();
   }
   async function load() {
@@ -267,6 +273,8 @@
       + `<button class="chip ${scope === 'global' ? 'on' : ''}" data-scope="global">Global</button>`
       + `<a href="#groups" class="chip-link">+ Join or create a group</a>`;
   }
+  // A player's companion pet id, if they have one (your own comes from this browser, so it shows before the next sync).
+  const petOf = r => { const id = auth && r.user_id === auth.user.id ? GAME.S.pet : r.pet; return id && ITEMS.PETS.some(x => x.id === id) ? id : null; };
   function renderBoard() {
     const root = $('board'); if (!root) return;
     if (!configured) { root.innerHTML = notConnected; return; }
@@ -279,7 +287,7 @@
     const val = r => tab === 'level' ? `Lv ${r.level}` : hours(r[key]);
     const podium = sorted.slice(0, 3);
     const podiumHtml = podium.length ? [1, 0, 2].filter(i => podium[i]).map(i => { const p = podium[i]; return `<a class="pod" href="#profile/${p.user_id}" title="See ${esc(p.name)}'s profile">
-        ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2, fight: isStudying(p), dye: p.dye })}
+        <span class="pod-fig">${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2, fight: isStudying(p), dye: p.dye })}${petOf(p) ? `<span class="pod-pet ${i === 2 ? 'r' : ''}">${petHtml(petOf(p), { size: 64, w: 80, flip: i === 2 })}</span>` : ''}</span>
         <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>${isStudying(p) ? '<i class="live">Working now</i> · ' : ''}Level ${p.level}</small></div>
         <div class="pod-step" style="height:${[110, 78, 56][i]}px;border-color:${RANK[i]}"><span style="color:${RANK[i]}">${i + 1}</span></div></a>`; }).join('') : '';
     const myIdx = sorted.findIndex(r => r.user_id === me);
@@ -313,7 +321,7 @@
           <div class="trow thead"><span>Rank</span><span>Hero</span><span>${tab === 'all' ? 'All time' : 'This week'}</span><span>Today</span><span>Level</span></div>
           ${sorted.length ? sorted.map((r, i) => { const [stxt, scol] = statusOf(r), h = tab === 'all' ? r.total_seconds : r.week_seconds, ref = tab === 'all' ? sorted.reduce((m, x) => Math.max(m, x.total_seconds), 0) : sorted.reduce((m, x) => Math.max(m, x.week_seconds), 0); return `<a class="trow ${r.user_id === me ? 'me' : ''}" href="#profile/${r.user_id}" title="See ${esc(r.name)}'s profile">
             <span class="rk" style="color:${RANK[i] || '#8f8a80'}">${i + 1}</span>
-            <span class="who2"><b>${esc(r.name)}</b><small style="color:${scol}">${stxt}</small></span>
+            <span class="who-cell">${petOf(r) ? `<span class="row-pet" title="${esc((ITEMS.PETS.find(x => x.id === petOf(r)) || {}).name)}">${petHtml(petOf(r), { size: 34, w: 40 })}</span>` : '<span class="row-pet none"></span>'}<span class="who2"><b>${esc(r.name)}</b><small style="color:${scol}">${stxt}</small></span></span>
             <span class="hrs"><b>${hours(h)}</b><i><i style="width:${ref ? Math.max(2, 100 * h / ref) : 0}%"></i></i></span>
             <span class="dim">${r.today_seconds ? dur(r.today_seconds) : '—'}</span><span class="dim">Lv ${r.level}</span></a>`; }).join('')
           : '<div class="trow empty">No one has logged hours yet. Be the first.</div>'}
