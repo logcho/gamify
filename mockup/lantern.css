@@ -457,3 +457,35 @@ a.trow:not(.thead):hover { background: #ffffff08; } a.trow.me:hover { background
 .badge-medal img { width: 62%; height: 62%; image-rendering: pixelated; }
 .badge-medal.off { background: #15161c; border-color: #3a3d4c; box-shadow: 0 0 0 3px #121319, 0 0 0 4px #262833; }
 .badge-medal.off img { filter: grayscale(1) brightness(.55); opacity: .7; }
+
+/* ---------- pets ---------- */
+.pet-box { position: relative; display: block; overflow: hidden; flex: none; max-width: 100%; }
+.pet { position: absolute; bottom: 0; image-rendering: pixelated; background-repeat: no-repeat; }
+.pet.fly { bottom: 18%; }
+.pet.unknown { filter: brightness(0) opacity(.6); }
+.r-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; background: #b5b0a6; }
+.r-dot.Rare { background: #7fb4ff; } .r-dot.Epic { background: #c79bff; }
+.rate-key { display: inline-flex; align-items: center; gap: 6px; }
+.coin { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 35%, #fff3c4, #e8c26a 45%, #9a7426); box-shadow: 0 0 0 1px #5a4a2c; vertical-align: -1px; }
+.coin.big { width: 22px; height: 22px; }
+.pet-yard { height: 300px; }
+.pet-stand { position: absolute; left: 50%; bottom: 30px; }
+.pouch-num { font: 700 28px var(--font); color: var(--gold); font-variant-numeric: tabular-nums; }
+.pouch-bar { height: 10px; } .pouch-bar i { background: linear-gradient(90deg, #9a7426, #e8c26a); }
+.pet-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1100px) { .pet-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .pet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.petcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; background: var(--panel-2); border: 1px solid #2c2e3a; border-radius: 12px; padding: 10px 6px; cursor: pointer; color: inherit; font: inherit; min-width: 0; text-align: center; }
+.petcard .r-dot { position: absolute; right: 9px; top: 9px; }
+.petcard b { font-size: 12px; } .petcard small { font-size: 11px; line-height: 1.3; }
+.petcard.locked .pet:not(.unknown) { filter: grayscale(.7); opacity: .55; }
+.petcard.on { border-color: var(--gold); } .petcard.secret { border-color: #6d4f99; } .petcard.on.secret { border-color: var(--gold); }
+.petcard.sel { box-shadow: 0 0 0 2px #e8c26a88; }
+.pet-portrait { height: 136px; border-radius: 12px; background: radial-gradient(ellipse at 50% 85%, #23324a, #0d0e13 70%); border: 1px solid #262833; display: grid; place-items: end center; padding-bottom: 10px; }
+.pouch-chip { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; background: none; border: 0; padding: 0; font: 500 12px var(--sans, Inter, system-ui, sans-serif); color: #c9c2b4; cursor: pointer; }
+.pouch-chip u { color: var(--gold); text-decoration: none; font-weight: 600; }
+.pet-found { text-align: center; }
+.pet-found-art { height: 150px; margin: -6px auto 4px; width: 220px; border-radius: 14px; background: radial-gradient(ellipse at 50% 85%, #23324a, transparent 70%); display: grid; place-items: end center; }
+.pet-found .kicker { color: #7fb4ff; font-weight: 700; }
+.pet-found .kicker.secret { color: #c79bff; }
+@media (max-width: 760px) { #petTabs { width: 100%; overflow-x: auto; } #petTabs button { flex: 1; } }

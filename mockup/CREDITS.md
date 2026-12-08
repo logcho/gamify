@@ -22,6 +22,7 @@
 | Outfit: Ronin (`assets/skins/martial-hero`) – Martial Hero | Luiz Melo | CC0 | https://luizmelo.itch.io/martial-hero |
 | Item icons (`assets/items`) – 496 pixel art icons for medieval/fantasy RPG | Henrique Lazarini (7Soul1) | CC0 | https://opengameart.org/node/39455 |
 | Skill icons (`assets/icons`) | Lorc, Delapouite (game-icons.net) | CC-BY 3.0 | https://game-icons.net |
+| Pets (`assets/pets`): Kitty, Piggy, Golden Piggy, Ducky 2, Dapper Ducky, Blocky Chicken, Little Bear, Froggy, Slime Blob, Blue Shroomie, Lil Penguin, Bat, Ghost, Donut, Burger, Cute Penguin | CazBee | Free to use and edit in any project; credit appreciated | https://caz-bee.itch.io |
 
 Notes:
 - The Luiz Melo sprite sheets were taken from public GitHub copies of the CC0 packs, because itch.io's download flow can't be scripted. For the real game, download them from the itch.io pages above.

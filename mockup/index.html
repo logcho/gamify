@@ -51,7 +51,7 @@
 <header class="top">
   <a class="logo" href="#study">Hoursworn</a>
   <nav id="nav">
-    <a href="#study">Work</a><a href="#hero">Hero</a><a href="#inventory">Inventory</a><a href="#shop">Shop</a><a href="#board">Leaderboard</a><a href="#groups">Groups</a><a href="#duels">Duels</a><a href="#history">History</a><a href="#profile">Profile</a>
+    <a href="#study">Work</a><a href="#hero">Hero</a><a href="#inventory">Inventory</a><a href="#pets">Pets</a><a href="#shop">Shop</a><a href="#board">Leaderboard</a><a href="#groups">Groups</a><a href="#duels">Duels</a><a href="#history">History</a><a href="#profile">Profile</a>
   </nav>
   <div class="top-right">
     <span class="hdr-gold"><b id="hdrGold">0</b> gold</span>
@@ -75,7 +75,7 @@
       </div>
       <div class="plate zone"><div class="zonename"><small id="zoneLabel">Zone 1</small><span id="zoneTitle"></span></div><div class="waves" id="waves"></div><div class="wi" id="waveInfo"></div></div>
       <div class="plate purse">
-        <div class="g"><b><span id="gold">0</span> gold</b><em class="unb" id="unbanked">none unbanked</em></div>
+        <div class="g"><b><span id="gold">0</span> gold</b><em class="unb" id="unbanked">none unbanked</em><button class="pouch-chip" id="pouchChip" hidden></button></div>
         <div><b id="power">10</b><span>Damage</span></div>
       </div>
       <div class="farm" id="farmInfo"></div>
@@ -173,6 +173,23 @@
     </div>
   </section>
 
+  <!-- PETS -->
+  <section class="view" data-view="pets" hidden>
+    <div class="cols inv-cols">
+      <section class="stack inv-left">
+        <div class="yard scene-yard pet-yard"><div class="shade"></div><div class="yard-hero" id="petHero"></div><div class="pet-stand" id="petStand"></div><div class="yard-tag" id="petTag"></div></div>
+        <div class="panel accent stack-s" id="pouchPanel"></div>
+      </section>
+      <section class="panel grow">
+        <div class="row wrap"><h2 class="h2l">Pets</h2><span class="dim small" id="petCount"></span><span class="sp"></span>
+          <div class="seg" id="petTabs"><button data-ptab="all" class="on">All</button><button data-ptab="yours">Yours</button><button data-ptab="adopt">Adopt</button><button data-ptab="earn">Earn</button><button data-ptab="wild">Wild</button></div></div>
+        <div class="pet-grid" id="petGrid"></div>
+        <div class="row wrap divider small dim" style="gap:16px"><span class="rate-key"><i class="r-dot Common"></i>Common · 10 gold an hour</span><span class="rate-key"><i class="r-dot Rare"></i>Rare · 20 gold an hour</span><span class="rate-key"><i class="r-dot Epic"></i>Epic · 30 gold an hour</span><span class="sp"></span><span>Wild pets turn up now and then while you work in their zone, then follow you home.</span></div>
+      </section>
+      <aside class="panel accent inv-detail" id="petDetail"></aside>
+    </div>
+  </section>
+
   <!-- SHOP -->
   <section class="view" data-view="shop" hidden>
     <div class="page-head">
@@ -243,7 +260,7 @@
 </main>
 <footer>
   Progress saves in this browser, and to your account when you're signed in. Art: heroes, monsters and boss by <a href="https://luizmelo.itch.io" target="_blank" rel="noopener">Luiz Melo</a> (CC0) ·
-  backgrounds by <a href="https://ansimuz.itch.io" target="_blank" rel="noopener">Luis Zuno (ansimuz)</a> (CC0) · item icons by 7Soul1 (CC0) ·
+  backgrounds by <a href="https://ansimuz.itch.io" target="_blank" rel="noopener">Luis Zuno (ansimuz)</a> (CC0) · pets by <a href="https://caz-bee.itch.io" target="_blank" rel="noopener">CazBee</a> · item icons by 7Soul1 (CC0) ·
   stat icons by Lorc and Delapouite, <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC-BY 3.0) · <a href="CREDITS.md">All credits</a>
 </footer>
 </div>
@@ -258,6 +275,12 @@
 <div class="modal" id="summary"><div class="dialog">
   <h3 id="summaryTitle">While you were away</h3><p id="summaryMsg"></p>
   <div class="row center"><button class="btn go" id="summaryOk">Nice</button></div>
+</div></div>
+<div class="modal" id="petFound"><div class="dialog pet-found">
+  <div class="pet-found-art" id="petFoundArt"></div>
+  <span class="kicker" id="petFoundKicker"></span>
+  <h3 id="petFoundTitle"></h3><p id="petFoundMsg"></p>
+  <div class="row center"><button class="btn go" id="petFoundUse">Make companion</button><button class="btn" id="petFoundOk">Nice</button></div>
 </div></div>
 <div class="modal" id="finished"><div class="done" role="dialog" aria-label="Session finished">
   <div class="done-scene scene-forest"><div class="fade"></div><div class="done-hero" id="doneHero"></div><div class="done-badge" id="doneBadge"></div></div>

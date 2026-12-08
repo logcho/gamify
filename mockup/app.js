@@ -18,7 +18,7 @@
   const STAT_EFFECT = { str: '+3 damage per point', vit: '+20 max HP per point', agi: '+5% attack speed per point', luk: '+2% crit and +5% gold per point' };
 
   // ---------- routing ----------
-  const VIEWS = ['study', 'hero', 'inventory', 'shop', 'board', 'groups', 'history', 'duels', 'profile'];
+  const VIEWS = ['study', 'hero', 'inventory', 'pets', 'shop', 'board', 'groups', 'history', 'duels', 'profile'];
   let view = 'study';
   function route() {
     const login = window.LEADERBOARD && LEADERBOARD.needsLogin;
@@ -66,7 +66,7 @@
   function render() {
     el('hdrGold').textContent = num(S.gold);
     el('heroName').textContent = heroName();
-    ({ study: renderStudy, hero: renderHero, inventory: renderInventory, shop: renderShop, history: renderHistory,
+    ({ study: renderStudy, hero: renderHero, inventory: renderInventory, pets: renderPets, shop: renderShop, history: renderHistory,
       duels: () => window.DUELS && DUELS.render(), profile: () => window.PROFILE && PROFILE.render() }[view] || (() => {}))();
   }
   document.addEventListener('game:change', render);
@@ -93,7 +93,11 @@
     el('week').textContent = G.fmtDur(G.weekSec());
     el('total').textContent = G.fmtDur(S.totalSec);
     el('ptsBadge').classList.toggle('some', S.points > 0);
+    const pp = G.pouch(), chip = el('pouchChip');
+    chip.hidden = !S.pet;
+    if (S.pet) chip.innerHTML = `<i class="coin"></i>Pouch ${num(pp.gold)} / ${num(pp.cap)}${pp.gold ? ' · <u>Collect</u>' : ''}`;
   }
+  el('pouchChip').onclick = () => { const g = G.collectPouch(); if (g) toast(`Collected <b>${num(g)} gold</b> from ${esc(G.petOf(S.pet).name)}'s pouch.`); };
   function renderStudy() {
     renderTimer();
     const notes = [];
@@ -248,6 +252,94 @@
     }
     renderInventory();
   });
+
+  // ---------- pets ----------
+  let petSel = null, petTab = 'all';
+  const zoneName = i => G.ZONES[i].title;
+  function petState(p) {
+    const have = S.pets.includes(p.id);
+    if (S.pet === p.id) return ['Companion', 'gold-t'];
+    if (have) return [p.secret ? 'Secret · found' : 'Yours', p.secret ? 'c-Epic' : 'good'];
+    if (p.price) return [`Adopt · ${num(p.price)}`, 'dim'];
+    if (p.earn) { const e = G.earnProgress(p); return G.petUnlocked(p) ? ['Ready to claim', 'gold-t'] : [`${e.short} · ${e.left}`, 'dim']; }
+    if (p.wild != null) return [`Wild · ${zoneName(p.wild)}`, 'dim'];
+    return ['', 'dim'];
+  }
+  function renderPouch() {
+    const box = el('pouchPanel'), p = G.petOf(S.pet);
+    if (!p) { box.innerHTML = `<h2 class="h2l sm">Pouch</h2><span class="dim small" style="line-height:1.5">A companion fills a pouch with gold every hour, even while you're away. Adopt a pet below, or find one while you work.</span>`; return; }
+    const pp = G.pouch(), full = pp.gold >= pp.cap;
+    box.innerHTML = `<div class="row" style="align-items:baseline"><h2 class="h2l sm">${esc(p.name)}'s pouch</h2><span class="sp"></span><span class="dim small">${pp.rate} gold an hour</span></div>
+      <div class="row" style="gap:10px;align-items:center"><i class="coin big"></i><b class="pouch-num">${num(pp.gold)}</b><span class="dim">/ ${num(pp.cap)} gold</span></div>
+      <div class="thin pouch-bar"><i style="width:${100 * pp.gold / pp.cap}%"></i></div>
+      <span class="small ${full ? 'gold-t' : 'dim'}">${full ? 'Full. Collect it so it keeps filling.' : `Full in ${G.fmtDur(pp.fullIn)}`}</span>
+      <button class="btn go big" data-pet="collect" ${pp.gold ? '' : 'disabled'}>${pp.gold ? `Collect ${num(pp.gold)} gold` : 'Nothing to collect yet'}</button>
+      <span class="note">Your companion earns whether the timer runs or not. The pouch holds a day's worth, then waits for you. Gold goes straight to your bank.</span>`;
+  }
+  function renderPets() {
+    const p = G.petOf(S.pet);
+    el('petHero').innerHTML = heroSprite(S.outfit, { w: 370, h: 300, size: 2.6, ground: 34, dye: S.dye });
+    el('petStand').innerHTML = p ? petHtml(p.id, { size: 84 }) : '';
+    el('petTag').innerHTML = p ? `Companion <b>${esc(p.name)}</b>` : 'No companion yet';
+    renderPouch();
+    const shown = I.PETS.filter(x => !x.secret || S.pets.includes(x.id));
+    const hidden = I.PETS.length - shown.length;
+    el('petCount').textContent = `${S.pets.length} of ${shown.length} found${hidden ? ` · ${hidden} secret${hidden === 1 ? '' : 's'} still hidden` : ''}`;
+    document.querySelectorAll('#petTabs button').forEach(x => x.classList.toggle('on', x.dataset.ptab === petTab));
+    const inTab = x => petTab === 'all' || (petTab === 'yours' ? S.pets.includes(x.id) : petTab === 'adopt' ? !!x.price : petTab === 'earn' ? !!x.earn : x.wild != null);
+    el('petGrid').innerHTML = shown.filter(inTab).map(x => {
+      const have = S.pets.includes(x.id), unknown = x.wild != null && !have, [st, cls] = petState(x);
+      return `<button class="petcard ${S.pet === x.id ? 'on' : ''} ${have ? '' : 'locked'} ${petSel === x.id ? 'sel' : ''} ${x.secret ? 'secret' : ''}" data-petcard="${x.id}">
+        <i class="r-dot ${x.rarity}" title="${x.rarity}"></i>${petHtml(x.id, { size: 72, unknown })}
+        <b>${unknown ? '???' : esc(x.name)}</b><small class="${cls}">${st}</small><small class="dim">${I.PET_RATE[x.rarity]} gold/h</small></button>`;
+    }).join('') || '<span class="dim small">None here yet.</span>';
+    renderPetDetail();
+  }
+  function renderPetDetail() {
+    const box = el('petDetail'), x = G.petOf(petSel || S.pet);
+    if (!x) { box.innerHTML = `<span class="kicker">Selected</span><span class="dim small" style="line-height:1.5">Pick a pet to see what it earns and how to get it.</span>`; return; }
+    const have = S.pets.includes(x.id), unknown = x.wild != null && !have, rate = I.PET_RATE[x.rarity];
+    let btn = '';
+    if (S.pet === x.id) btn = '<button class="btn big goldline" disabled>Your companion</button>';
+    else if (have) btn = '<button class="btn go big" data-pet="use">Make companion</button>';
+    else if (x.price) btn = S.gold >= x.price ? `<button class="btn go big" data-pet="buy">Adopt · ${num(x.price)} gold</button>` : `<button class="btn big ghost" disabled>Needs ${num(x.price)} banked gold</button>`;
+    else if (x.earn) btn = G.petUnlocked(x) ? '<button class="btn go big" data-pet="buy">Claim it</button>' : `<button class="btn big ghost" disabled>${G.earnProgress(x).left}</button>`;
+    const how = x.price ? `Adopt for ${num(x.price)} gold` : x.earn ? `${x.how}${G.earnProgress(x).you ? ` (${G.earnProgress(x).you})` : ''}` : x.how;
+    const sw = S.pet && S.pet !== x.id && have ? G.pouch().gold : 0;
+    box.innerHTML = `<span class="kicker">Selected</span>
+      <div class="pet-portrait">${petHtml(x.id, { size: 104, unknown })}</div>
+      <div class="stack-xs"><span style="font:700 19px var(--font)">${unknown ? '???' : esc(x.name)}</span><span class="small c-${x.rarity}" style="font-weight:600">${x.rarity}${x.wild != null ? ' · Wild pet' : x.secret ? ' · Secret' : ''}</span></div>
+      <span class="dim small" style="line-height:1.5">${unknown ? `Something lives in ${zoneName(x.wild)}. Work there and it might follow you home.` : esc(x.note)}</span>
+      <div class="kv"><div><span>Earns</span><b class="good">${rate} gold an hour</b></div><div><span>Pouch holds</span><span>${num(rate * G.RULES.pouchHours)} gold</span></div>${have ? '' : `<div><span>How</span><span style="text-align:right">${esc(how)}</span></div>`}</div>
+      ${btn}<span class="msg err" id="petMsg"></span>
+      <span class="note">${sw ? `Switching banks the ${num(sw)} gold in ${esc(G.petOf(S.pet).name)}'s pouch first, so nothing is lost. ` : 'Switching companions banks the pouch first. '}Pets can't be sold.</span>`;
+  }
+  document.addEventListener('click', e => {
+    if (view !== 'pets') return;
+    const c = e.target.closest('[data-petcard]'); if (c) { petSel = c.dataset.petcard; renderPets(); return; }
+    const t = e.target.closest('[data-ptab]'); if (t) { petTab = t.dataset.ptab; renderPets(); return; }
+    const a = e.target.closest('[data-pet]'); if (!a) return;
+    const id = petSel || S.pet;
+    if (a.dataset.pet === 'collect') { const g = G.collectPouch(); if (g) toast(`Collected <b>${num(g)} gold</b>.`); }
+    else if (a.dataset.pet === 'use') { const r = G.setPet(id); if (r.error) el('petMsg').textContent = r.error; else toast(`<b>${esc(G.petOf(id).name)}</b> is your companion now.${r.banked ? ` Banked ${num(r.banked)} gold from the old pouch.` : ''}`); }
+    else if (a.dataset.pet === 'buy') { const r = G.buy('pet', id); if (r.error) el('petMsg').textContent = r.error; else toast(`<b>${esc(G.petOf(id).name)}</b> joined your pets!`); }
+    renderPets();
+  });
+  setInterval(() => { if (view === 'pets') renderPouch(); }, 5000);
+  // A pet found while working (wild) or by a secret session name.
+  let foundId = null;
+  document.addEventListener('game:pet', e => {
+    const x = G.petOf(e.detail.id); if (!x) return; foundId = x.id;
+    el('petFoundArt').innerHTML = petHtml(x.id, { size: 120 });
+    el('petFoundKicker').textContent = e.detail.secret ? 'Secret pet' : 'Rare encounter';
+    el('petFoundKicker').classList.toggle('secret', !!e.detail.secret);
+    el('petFoundTitle').textContent = e.detail.secret ? `You found ${x.name}!` : `A ${x.name} followed you!`;
+    el('petFoundMsg').textContent = `It joined your pets. ${x.rarity} · ${I.PET_RATE[x.rarity]} gold an hour.`;
+    el('petFoundUse').hidden = S.pet === x.id;
+    el('petFound').classList.add('show');
+  });
+  el('petFoundOk').onclick = () => el('petFound').classList.remove('show');
+  el('petFoundUse').onclick = () => { const r = G.setPet(foundId); el('petFound').classList.remove('show'); if (!r.error) toast(`<b>${esc(G.petOf(foundId).name)}</b> is your companion now.${r.banked ? ` Banked ${num(r.banked)} gold from the old pouch.` : ''}`); };
 
   // ---------- shop ----------
   function restockIn() {

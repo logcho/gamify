@@ -109,6 +109,31 @@ window.ITEMS = (() => {
   ];
   const wallOf = id => WALLS.find(w => w.id === id) || WALLS[0];
 
+  // Pets (CazBee, free to use; sprites in assets/pets). One is your companion: it follows the hero and fills a gold
+  // pouch every real hour, timer or not (PET_RATE gold an hour by rarity), up to a day's worth (game.js pouch).
+  // The sheet: `sheet` is its size in px, `fw` × `fh` frames, animation on row `row` with `n` frames; `cx` is the body's center in a frame.
+  // Ways to get one: `price` (adopt on the Pets tab), `earn` (like earned outfits), `wild` (the zone index where it
+  // turns up while you work there) or `secret` (a session name, game.js startStudy).
+  const PET_RATE = { Common: 10, Rare: 20, Epic: 30 };
+  const PETS = [
+    { id: 'kitty', name: 'Ginger', rarity: 'Common', file: 'kitty', fw: 32, fh: 32, sheet: [256, 256], row: 0, n: 8, fps: 8, price: 2500, note: 'A ginger cat with whiskers that twinkle.' },
+    { id: 'piggy', name: 'Piggy', rarity: 'Common', file: 'piggy', fw: 32, fh: 32, sheet: [160, 64], row: 0, n: 5, fps: 7, price: 2000, note: 'Snuffles for coins in the grass.' },
+    { id: 'ducky', name: 'Ducky', rarity: 'Common', file: 'ducky', fw: 32, fh: 32, sheet: [192, 128], row: 2, n: 4, fps: 7, price: 1500, note: 'Bounces when it is happy, which is always.' },
+    { id: 'hen', name: 'Hen', rarity: 'Common', file: 'hen', fw: 40, fh: 40, sheet: [320, 240], row: 0, n: 8, fps: 8, price: 1800, note: 'Pecks at nothing. Pecks at everything.' },
+    { id: 'bear', name: 'Little Bear', rarity: 'Common', file: 'bear', fw: 32, fh: 32, sheet: [128, 32], row: 0, n: 4, fps: 6, price: 3000, note: 'Small, round and very determined.' },
+    { id: 'froggy', name: 'Froggy', rarity: 'Common', file: 'froggy', fw: 64, fh: 32, sheet: [448, 128], row: 0, n: 4, fps: 6, cx: 15, price: 3500, note: 'Catches flies, and the occasional coin.' },
+    { id: 'slime', name: 'Slime Blob', rarity: 'Rare', file: 'slime-blob', fw: 32, fh: 32, sheet: [128, 64], row: 0, n: 4, fps: 6, earn: { streak: 7 }, how: 'Work 7 days in a row', note: 'Wobbles along beside you, a little sticky.' },
+    { id: 'dapper', name: 'Dapper Ducky', rarity: 'Epic', file: 'dapper-ducky', fw: 32, fh: 32, sheet: [192, 128], row: 1, n: 6, fps: 8, earn: { hours: 100 }, how: 'Work 100 hours', note: 'Top hat, tailcoat, impeccable timekeeping.' },
+    { id: 'goldpig', name: 'Golden Piggy', rarity: 'Epic', file: 'golden-piggy', fw: 32, fh: 32, sheet: [160, 64], row: 0, n: 5, fps: 7, earn: { streak: 30 }, how: 'Work 30 days in a row', note: 'Solid gold, and it knows it.' },
+    { id: 'shroom', name: 'Blue Shroomie', rarity: 'Rare', file: 'blue-shroomie', fw: 32, fh: 32, sheet: [128, 96], row: 2, n: 4, fps: 7, wild: 0, how: 'Wild in Hollowroot Forest', note: 'Wandered out of the Hollowroot undergrowth and refused to leave.' },
+    { id: 'lilpen', name: 'Lil Penguin', rarity: 'Rare', file: 'lil-penguin', fw: 32, fh: 32, sheet: [128, 32], row: 0, n: 4, fps: 6, wild: 1, how: 'Wild on Mistcliff Coast', note: 'Waddled up out of the sea mist.' },
+    { id: 'bat', name: 'Bat', rarity: 'Rare', file: 'bat', fw: 32, fh: 32, sheet: [64, 32], row: 0, n: 2, fps: 6, wild: 2, fly: true, how: 'Wild in Lantern Town', note: 'Lives under the lanterns. Likes you anyway.' },
+    { id: 'ghost', name: 'Ghost', rarity: 'Rare', file: 'ghost', fw: 48, fh: 48, sheet: [384, 48], row: 0, n: 8, fps: 8, wild: 3, fly: true, how: 'Wild in the Ashen Graveyard', note: 'Followed you home from the graveyard. Harmless. Probably.' },
+    { id: 'penguin', name: 'Penguin', rarity: 'Rare', file: 'penguin', fw: 38, fh: 24, sheet: [76, 24], row: 0, n: 2, fps: 3, cx: 9, secret: true, how: 'A secret: start a work session called "penguin"', note: 'Showed up the moment you said its name.' },
+    { id: 'donut', name: 'Donut', rarity: 'Rare', file: 'donut', fw: 32, fh: 32, sheet: [320, 160], row: 1, n: 5, fps: 7, secret: true, how: 'A secret: start a work session called "donut"', note: 'Sprinkles included.' },
+    { id: 'burger', name: 'Burger', rarity: 'Rare', file: 'burger', fw: 32, fh: 32, sheet: [192, 160], row: 1, n: 6, fps: 8, secret: true, how: 'A secret: start a work session called "lunch" or "burger"', note: 'Extra cheese. Extra loyal.' },
+  ];
+
   const byId = {};
   for (const g of GEAR) byId[g.id] = { ...g, kind: 'gear' };
   for (const s of SUPPLIES) byId[s.id] = { ...s, kind: 'supply' };
@@ -127,5 +152,5 @@ window.ITEMS = (() => {
       p.spd && `+${Math.round(p.spd * 100)}% attack speed`, p.crit && `+${Math.round(p.crit * 100)}% crit`,
       p.gold && `+${Math.round(p.gold * 100)}% gold`].filter(Boolean).join(' · ');
   }
-  return { perkText, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, byId, icon, effect, BAG_SIZE: 30 };
+  return { perkText, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, PETS, PET_RATE, byId, icon, effect, BAG_SIZE: 30 };
 })();

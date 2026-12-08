@@ -49,6 +49,8 @@ const S = {
   tally: { bosses: 0, drops: 0, epics: 0, duelWins: 0 },   // counts for badges (badges.js)
   badges: {},       // badge id -> when it was earned
   duels: {},        // stakes this browser put into duels (duels.js): id -> { gold, item, done }
+  pets: [], pet: null,   // owned pet ids and the companion (items.js PETS)
+  pouchFrom: 0,     // when the companion's pouch started filling (pouch() below)
 };
 let duelDays = [];  // days with a duel running (set by duels.js): past time can't be logged on them
 const RULES = {
@@ -57,6 +59,8 @@ const RULES = {
   monHpGrowth: 0.1, monDmgGrowth: 0.07,   // per wave, linear so stat points keep up
   bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 30,
   dropChance: 0.004, bossDropChance: 0.2, sellBack: 1 / 3, shopSize: 8,
+  pouchHours: 24,     // a companion's pouch holds this many hours of gold, then stops filling until collected
+  wildPetHours: 12,   // on average, hours of work in a zone before its wild pet turns up
 };
 // XP to go from level l to l+1. The first levels come almost at once and each one after takes a bit longer:
 // at 10 XP a minute, level 2 takes 1 minute, level 5 about 15 minutes in total, level 11 about 4.6 hours,
@@ -164,6 +168,7 @@ function clearFarm() { if (!S.farm) return; S.farm = 0; log('Stronger now. <b>Pu
 function creditStudy(sec, { date, live = false } = {}) {
   S.totalSec += sec; const d = date || dayKey(); S.days[d] = (S.days[d] || 0) + sec;
   if (S.session && !date) S.session.sec += sec;
+  if (!date) rollWildPet(sec);   // only time with the timer running, not time logged afterwards
   return addXp(sec * RULES.xpPerMin / 60, live);
 }
 function addXp(x, live) {
@@ -239,6 +244,7 @@ async function loadAll() {
   SHEETS.hero = outfitSheet(outfitOf(S.outfit));
   const jobs = Object.values(SHEETS).map(loadSheet);
   for (const z of ZONES) for (const [file] of z.layers) jobs.push(loadImg(`assets/bg/${file}.png`).then(i => BG[file] = i));
+  jobs.push(loadPet());
   await Promise.all(jobs);
 }
 const dyeFilter = () => (IT.DYES.find(d => d.id === S.dye) || IT.DYES[0]).filter;
@@ -403,6 +409,9 @@ function startStudy(label = '') {
   if (/\bmeow\b/i.test(S.session.label)) setTimeout(() => findSecret('meowknight'), 1200);
   if (/\b(witch|potions?)\b/i.test(S.session.label)) setTimeout(() => findSecret('bluewitch'), 1200);
   if (/\bmoon\b/i.test(S.session.label)) setTimeout(() => findSecret('moon'), 1200);
+  if (/\bpenguins?\b/i.test(S.session.label)) setTimeout(() => findSecret('penguin'), 1200);
+  if (/\bdonuts?\b/i.test(S.session.label)) setTimeout(() => findSecret('donut'), 1200);
+  if (/\b(lunch|burgers?)\b/i.test(S.session.label)) setTimeout(() => findSecret('burger'), 1200);
 }
 function pauseStudy() { if (!studying()) return; syncLive(); S.session.running = false; log('Paused. The hero rests.'); save(); emit(); }
 function stopStudy(endAt = Date.now()) {
@@ -583,6 +592,12 @@ function buy(kind, id) {
     if (S.walls.includes(id)) return { error: 'You already have it.' };
     if (S.gold < w.price) return { error: `Needs ${fmt(w.price)} banked gold.` };
     S.gold -= w.price; S.walls.push(id); log(`Bought the <b>${w.name}</b> profile wallpaper.`);
+  } else if (kind === 'pet') {
+    const p = petOf(id); if (!p || !(p.price || p.earn)) return { error: 'Not for sale.' };
+    if (S.pets.includes(id)) return { error: 'You already have it.' };
+    if (p.earn) { if (!petUnlocked(p)) return { error: p.how + '.' }; }
+    else { if (S.gold < p.price) return { error: `Needs ${fmt(p.price)} banked gold.` }; S.gold -= p.price; }
+    gainPet(id); log(`${p.earn ? 'Earned' : 'Adopted'} <b>${p.name}</b>.`);
   } else return { error: 'Not for sale.' };
   renderHud(); save(); emit(); return {};
 }
@@ -638,6 +653,8 @@ function useItem(i) {
 // Easter eggs: secret outfits that are never for sale, found by naming a work session (startStudy).
 // Finding one adds it to the wardrobe.
 function findSecret(id) {
+  const pet = petOf(id);
+  if (pet) { if (pet.secret && gainPet(id)) { log(`You found a secret pet: <b>${pet.name}</b>!`); document.dispatchEvent(new CustomEvent('game:pet', { detail: { id, secret: true } })); } return; }
   const o = IT.OUTFITS.find(x => x.id === id), d = !o && IT.DYES.find(x => x.id === id);
   const what = o ? 'outfit' : 'dye', list = o ? S.looks : S.dyes, it = o || d;
   if (!it || !it.secret || list.includes(id)) return;
@@ -666,6 +683,75 @@ function markWeekWon(week) {
   if (S.wonWeek) return;
   S.wonWeek = week; log('<b>You won a week!</b> The Queen outfit is yours to claim in the shop.');
   toast('<b>You won a week!</b> The Queen outfit is yours to claim.', 5000); save(); emit();
+}
+// ---------- pets ----------
+// One owned pet is the companion. It fills a pouch with gold every real hour, whether or not the timer runs,
+// until the pouch holds RULES.pouchHours of gold; collecting banks it. Switching companions banks the pouch first.
+const petOf = id => IT.PETS.find(p => p.id === id);
+const petRate = () => { const p = petOf(S.pet); return p ? IT.PET_RATE[p.rarity] : 0; };
+function pouch() {
+  const rate = petRate(); if (!rate) return { gold: 0, cap: 0, rate: 0, fullIn: 0 };
+  const now = Date.now(), cap = rate * RULES.pouchHours;
+  if (!(S.pouchFrom <= now)) S.pouchFrom = now;   // a clock that went backwards
+  const raw = (now - S.pouchFrom) / 3600e3 * rate;
+  return { gold: Math.min(cap, Math.floor(raw)), cap, rate, fullIn: Math.max(0, (cap - raw) / rate * 3600) };
+}
+function collectPouch(quiet = false) {
+  const p = pouch(); if (!p.gold) return 0;
+  S.gold += p.gold;
+  S.pouchFrom = p.gold >= p.cap ? Date.now() : S.pouchFrom + p.gold / p.rate * 3600e3;   // keep the part-coin already earned
+  if (!quiet) { log(`Collected <span class="g">${fmt(p.gold)} gold</span> from ${petOf(S.pet).name}'s pouch.`); renderHud(); save(); emit(); }
+  return p.gold;
+}
+function petUnlocked(p) { if (S.pets.includes(p.id)) return true; const e = earnProgress(p); return !!e && e.have >= e.goal; }
+// Adds a pet; the first one becomes the companion. Returns false if it was already owned.
+function gainPet(id) {
+  if (!petOf(id) || S.pets.includes(id)) return false;
+  S.pets.push(id);
+  if (!S.pet) { S.pet = id; S.pouchFrom = Date.now(); loadPet(); }
+  save(); emit(); return true;
+}
+function setPet(id) {
+  if (!S.pets.includes(id)) return { error: "You don't have that pet yet." };
+  if (S.pet === id) return { banked: 0 };
+  const banked = collectPouch(true);
+  if (banked) log(`Banked <span class="g">${fmt(banked)} gold</span> from ${petOf(S.pet).name}'s pouch.`);
+  S.pet = id; S.pouchFrom = Date.now(); loadPet(); renderHud(); save(); emit();
+  return { banked };
+}
+// Each zone has a wild pet. While the timer runs there, it turns up about once per RULES.wildPetHours of work.
+function rollWildPet(sec) {
+  const p = IT.PETS.find(x => x.wild === zoneNow() % ZONES.length);
+  if (!p || S.pets.includes(p.id) || Math.random() >= sec / (RULES.wildPetHours * 3600)) return;
+  gainPet(p.id);
+  log(`A wild <b>${p.name}</b> followed you out of ${ZONES[p.wild].title}! It joined your pets.`);
+  document.dispatchEvent(new CustomEvent('game:pet', { detail: { id: p.id, wild: true } }));
+}
+// The companion in the battle scene: a little sprite standing behind the hero.
+let petSprite = null;
+function loadPet() {
+  const p = petOf(S.pet); if (!p) { petSprite = null; return Promise.resolve(); }
+  if (petSprite && petSprite.id === p.id) return Promise.resolve();
+  return loadImg(`assets/pets/${p.file}.png`).then(img => {
+    if (S.pet !== p.id) return;
+    // how far above the frame's bottom edge the pet's feet are, so it stands on the ground
+    const c = document.createElement('canvas'); c.width = p.fw; c.height = p.fh;
+    const x = c.getContext('2d'); x.drawImage(img, 0, p.row * p.fh, p.fw, p.fh, 0, 0, p.fw, p.fh);
+    let pad = 0;
+    try { const a = x.getImageData(0, 0, p.fw, p.fh).data; for (let y = p.fh - 1; y >= 0; y--) { let any = false; for (let i = 0; i < p.fw; i++) if (a[(y * p.fw + i) * 4 + 3] > 20) { any = true; break; } if (any) break; pad++; } } catch {}
+    petSprite = { id: p.id, p, img, pad, sc: Math.min(3.5, 96 / p.fh) };
+  }).catch(() => {});
+}
+function drawPet() {
+  if (!petSprite || !hero) return;
+  const { p, img, pad, sc } = petSprite, f = Math.floor(time * p.fps) % p.n;
+  const w = p.fw * sc, h = p.fh * sc, cx = (p.cx ?? p.fw / 2) * sc, x = hero.x - 150;
+  const lift = p.fly ? 46 + Math.sin(time * 3) * 6 : 0, top = GROUND - h + pad * sc - lift;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x, GROUND + 2, Math.min(w, 60) / 2.4, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.filter = 'drop-shadow(0 0 1.5px #000)';
+  ctx.drawImage(img, f * p.fw, p.row * p.fh, p.fw, p.fh, Math.round(x - cx), Math.round(top), w, h);
+  ctx.restore();
 }
 function clearFresh() { let any = false; for (const b of S.bag) if (b.fresh) { delete b.fresh; any = true; } if (any) save(); }
 
@@ -732,7 +818,7 @@ function frame(now) {
   hudT -= dt; if (hudT <= 0) { hudT = 0.25; renderHud(); }
   // draw
   ctx.save(); if (shake) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
-  drawBg(); hero.draw(ctx, GROUND, time); mon && !mon.gone && mon.draw(ctx, GROUND, time);
+  drawBg(); drawPet(); hero.draw(ctx, GROUND, time); mon && !mon.gone && mon.draw(ctx, GROUND, time);
   particles.forEach(p => { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 4, 4); }); ctx.globalAlpha = 1;
   ctx.restore();
   const barY = GROUND - 280;
@@ -841,6 +927,9 @@ function loadSave() {
     S.loot = (Array.isArray(S.loot) ? S.loot : []).filter(id => IT.byId[id]);
     S.tally = Object.assign({ bosses: 0, drops: 0, epics: 0, duelWins: 0 }, S.tally);
     if (!S.badges || typeof S.badges !== 'object') S.badges = {};
+    S.pets = (Array.isArray(S.pets) ? S.pets : []).filter(id => petOf(id));
+    if (!S.pets.includes(S.pet)) S.pet = S.pets[0] || null;
+    S.pouchFrom = +S.pouchFrom || Date.now();
     gbCache = null;
     if (!studying()) S.hp = maxHp();   // rested while away
     if (!(S.hp > 0)) S.hp = Math.round(maxHp() * RULES.reviveHp);   // closed the tab while down
@@ -871,6 +960,7 @@ window.GAME = {
   S, RULES, STATS, perk, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
+  pouch, collectPouch, setPet, petOf, petUnlocked,
   shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,
   bagFree, slotOpen, countInBag, outfitOf, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
