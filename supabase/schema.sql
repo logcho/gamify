@@ -516,7 +516,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'public.report_days(jsonb, int, text, text, boolean, bigint, text, text, text[])', 'public.profile_card(uuid, date, date)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
+    'public.report_days(jsonb, int, text, text, boolean, bigint, text, text, text[], text)', 'public.profile_card(uuid, date, date)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
     'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
     'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',
