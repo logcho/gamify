@@ -402,6 +402,7 @@ function startStudy(label = '') {
   S.simUntil = Date.now(); save(); emit();
   if (/\bmeow\b/i.test(S.session.label)) setTimeout(() => findSecret('meowknight'), 1200);
   if (/\b(witch|potions?)\b/i.test(S.session.label)) setTimeout(() => findSecret('bluewitch'), 1200);
+  if (/\bmoon\b/i.test(S.session.label)) setTimeout(() => findSecret('moon'), 1200);
 }
 function pauseStudy() { if (!studying()) return; syncLive(); S.session.running = false; log('Paused. The hero rests.'); save(); emit(); }
 function stopStudy(endAt = Date.now()) {
@@ -573,7 +574,7 @@ function buy(kind, id) {
     else { if (S.gold < o.price) return { error: `Needs ${fmt(o.price)} banked gold.` }; S.gold -= o.price; }
     S.looks.push(id); log(`${o.earn ? 'Earned' : 'Bought'} the <b>${o.name}</b> outfit.`);
   } else if (kind === 'dye') {
-    const d = IT.DYES.find(x => x.id === id); if (!d) return { error: 'Not for sale.' };
+    const d = IT.DYES.find(x => x.id === id); if (!d || d.secret) return { error: 'Not for sale.' };
     if (S.dyes.includes(id)) return { error: 'You already have it.' };
     if (S.gold < d.price) return { error: `Needs ${fmt(d.price)} banked gold.` };
     S.gold -= d.price; S.dyes.push(id); log(`Bought the <b>${d.name}</b> dye.`);
@@ -637,10 +638,11 @@ function useItem(i) {
 // Easter eggs: secret outfits that are never for sale, found by naming a work session (startStudy).
 // Finding one adds it to the wardrobe.
 function findSecret(id) {
-  const o = IT.OUTFITS.find(x => x.id === id);
-  if (!o || !o.secret || S.looks.includes(id)) return;
-  S.looks.push(id); log(`You found a secret outfit: <b>${o.name}</b>!`);
-  toast(`You found a secret outfit: <b>${o.name}</b>! Wear it from your Inventory.`, 6000);
+  const o = IT.OUTFITS.find(x => x.id === id), d = !o && IT.DYES.find(x => x.id === id);
+  const what = o ? 'outfit' : 'dye', list = o ? S.looks : S.dyes, it = o || d;
+  if (!it || !it.secret || list.includes(id)) return;
+  list.push(id); log(`You found a secret ${what}: <b>${it.name}</b>!`);
+  toast(`You found a secret ${what}: <b>${it.name}</b>! ${o ? 'Wear' : 'Use'} it from your Inventory.`, 6000);
   save(); emit();
 }
 function setOutfit(id) {

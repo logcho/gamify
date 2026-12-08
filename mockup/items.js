@@ -95,6 +95,7 @@ window.ITEMS = (() => {
     { id: 'verdant', name: 'Verdant', price: 1500, filter: 'hue-rotate(80deg) saturate(1.1)', swatch: '#5ec27a' },
     { id: 'ember', name: 'Ember', price: 1500, filter: 'hue-rotate(-25deg) saturate(1.5)', swatch: '#e5734b' },
     { id: 'shadow', name: 'Shadow', price: 1500, filter: 'grayscale(.7) brightness(.75)', swatch: '#2c2e3a' },
+    { id: 'moon', name: 'Moonwhite', secret: true, how: 'A secret: start a work session called "moon"', price: 0, filter: 'grayscale(1) contrast(.55) brightness(2.2)', swatch: '#ece9e2' },
   ];
 
   // Profile wallpapers: the backdrop behind your hero on your profile, which other players see too. Looks only.

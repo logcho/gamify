@@ -184,7 +184,7 @@
       const state = on ? ['Wearing', 'gold-t'] : have ? ['Owned', 'good'] : can ? ['Claim in shop', 'gold-t'] : o.earn ? [G.earnProgress(o).short, 'dim'] : [`Shop · ${num(o.price)}`, 'dim'];
       return `<button class="look ${on ? 'on' : ''} ${have ? '' : 'locked'}" data-look="${o.id}">${heroSprite(o.id, { w: 124, h: 106, size: 1.25, dye: on ? S.dye : 'none' })}<b>${o.name}</b><small class="perk">${I.perkText(o) || 'No perk'}</small><small class="${state[1]}">${state[0]}</small></button>`;
     }).join('');
-    el('dyes').innerHTML = I.DYES.map(d => {
+    el('dyes').innerHTML = I.DYES.filter(d => !d.secret || S.dyes.includes(d.id)).map(d => {
       const have = S.dyes.includes(d.id);
       return `<button class="dye ${S.dye === d.id ? 'on' : ''} ${have ? '' : 'locked'}" data-dye="${d.id}"><i style="background:${d.swatch}"></i>${d.name}${have ? '' : ` <small>${num(d.price)}</small>`}</button>`;
     }).join('');
@@ -280,7 +280,7 @@
       return `<div class="lookcard ${on ? 'on' : ''}"><div class="stage">${heroSprite(o.id, { w: 200, h: 170, size: 2, ground: 10 })}</div>
         <div class="body"><b>${o.name}</b><small>${how}</small><small class="perk">${I.perkText(o) || 'No perk'}</small>${btn}</div></div>`;
     }).join('');
-    el('shopDyes').innerHTML = '<span class="dim small" style="margin-right:4px">Dyes, for any outfit:</span>' + I.DYES.filter(d => d.price).map(d => {
+    el('shopDyes').innerHTML = '<span class="dim small" style="margin-right:4px">Dyes, for any outfit:</span>' + I.DYES.filter(d => d.price && !d.secret).map(d => {
       const have = S.dyes.includes(d.id);
       return have ? `<span class="dye ${S.dye === d.id ? 'on' : ''}"><i style="background:${d.swatch}"></i>${d.name} <small>owned</small></span>`
         : `<button class="dye" data-buy="dye:${d.id}" ${S.gold < d.price ? 'disabled' : ''}><i style="background:${d.swatch}"></i>${d.name} <small>${num(d.price)} g</small></button>`;
