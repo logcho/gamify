@@ -58,7 +58,7 @@ const RULES = {
   restHealPerSec: 0.05,
   monHpGrowth: 0.1, monDmgGrowth: 0.07,   // per wave, linear so stat points keep up
   bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 30,
-  dropChance: 0.004, bossDropChance: 0.2, sellBack: 1 / 3, shopSize: 8,
+  dropChance: 0.004, bossDropChance: 0.2, lookDropChance: 0.0015, bossLookDropChance: 0.04, sellBack: 1 / 3, shopSize: 8,
   pouchHours: 24,     // a companion's pouch holds this many hours of gold, then stops filling until collected
   wildPetHours: 12,   // on average, hours of work in a zone before its wild pet turns up
 };
@@ -115,6 +115,16 @@ function rollDrop(kind, boss) {
   for (const g of pool) if ((t -= w[g.rarity]) < 0) return g.id;
   return null;
 }
+// Monster skins (items.js, `drop`): a rare outfit drop from its own kind of monster, kept at once.
+function rollLookDrop(kind, boss) {
+  const o = IT.OUTFITS.find(x => x.drop === kind && !S.looks.includes(x.id));
+  if (!o || Math.random() >= (boss ? RULES.bossLookDropChance : RULES.lookDropChance)) return null;
+  S.looks.push(o.id);
+  log(`The ${MON_NAMES[kind] || 'monster'} dropped a monster skin: <b>${o.name}</b>!`);
+  toast(`A monster skin dropped: <b>${o.name}</b>! Wear it from your Inventory.`, 6000);
+  if (S.session) (S.session.looks = S.session.looks || []).push(o.id);
+  return o.id;
+}
 // Moves carried loot into the bag. Anything that doesn't fit is sold on the spot.
 function bankLoot() {
   const kept = [], sold = [];
@@ -134,6 +144,7 @@ function bankLoot() {
 function onKill(boss, kind = monKind(boss)) {
   const gold = monGold(boss); let banked = 0, zoneCleared = false, kept = [];
   const drop = rollDrop(kind, boss); if (drop) S.loot.push(drop);
+  rollLookDrop(kind, boss);
   if (boss) {   // the boss is a checkpoint: everything picked up since the last one is banked
     banked = S.unbanked + gold; S.gold += banked; S.unbanked = 0; S.tally.bosses++;
     zoneCleared = S.stage >= S.best; S.kill = 0; S.hp = maxHp();
@@ -379,7 +390,7 @@ function celebrate() {
 function heroAttack(strike = false) {
   busy = true;
   const anim = strike ? 'attack3' : 'attack1', n = hero.s.anims[anim];   // outfits have shorter swings than the default hero
-  hero.play(anim, { fps: strike ? 14 : 13, loop: false,
+  hero.play(anim, { fps: Math.max(strike ? 14 : 13, n / 0.75), loop: false,   // long monster swings play faster, so they don't slow the attacks
     onFrame: [Math.min(strike ? 4 : 3, n - 2), () => {
       if (strike) hit(Math.round(power() * 12), true, true);
       else { const c = Math.random() < crit(); hit(Math.round(power() * (c ? 2 : 1) * (0.9 + Math.random() * 0.2)), c, false); }
@@ -409,6 +420,7 @@ function startStudy(label = '') {
   if (/\bmeow\b/i.test(S.session.label)) setTimeout(() => findSecret('meowknight'), 1200);
   if (/\b(witch|potions?)\b/i.test(S.session.label)) setTimeout(() => findSecret('bluewitch'), 1200);
   if (/\bmoon\b/i.test(S.session.label)) setTimeout(() => findSecret('moon'), 1200);
+  if (/\b(slimes?|goo)\b/i.test(S.session.label)) setTimeout(() => findSecret('goo'), 1200);
   if (/\bpenguins?\b/i.test(S.session.label)) setTimeout(() => findSecret('penguin'), 1200);
   if (/\bdonuts?\b/i.test(S.session.label)) setTimeout(() => findSecret('donut'), 1200);
   if (/\b(lunch|burgers?)\b/i.test(S.session.label)) setTimeout(() => findSecret('burger'), 1200);
@@ -577,7 +589,7 @@ function buy(kind, id) {
     if (!addToBag(id)) return { error: 'Your bag is full. Sell something first.' };
     S.gold -= it.price; log(`Bought <b>${it.name}</b> for <span class="g">${fmt(it.price)} gold</span>.`);
   } else if (kind === 'outfit') {
-    const o = IT.OUTFITS.find(x => x.id === id); if (!o || o.secret) return { error: 'Not for sale.' };
+    const o = IT.OUTFITS.find(x => x.id === id); if (!o || o.secret || o.drop) return { error: 'Not for sale.' };
     if (S.looks.includes(id)) return { error: 'You already have it.' };
     if (o.earn) { if (!lookUnlocked(o)) return { error: o.how + '.' }; }
     else { if (S.gold < o.price) return { error: `Needs ${fmt(o.price)} banked gold.` }; S.gold -= o.price; }

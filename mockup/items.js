@@ -61,6 +61,8 @@ window.ITEMS = (() => {
   // `earn` outfits can't be bought: 'hours' needs that many hours worked, 'week' a weekly win on a group board,
   // 'streak' that many days in a row (best run ever), 'duels' that many duel wins.
   // `secret` outfits are easter eggs: never in the shop, and only in the wardrobe once found (game.js, findSecret).
+  // `drop` outfits are monster skins: never sold, they drop (rarely) from that kind of monster (game.js, rollLookDrop).
+  // Monster skins trade a weakness for a bigger strength, so their perks have a negative part.
   const OUTFITS = [
     { id: 'wanderer', cx: 79, name: 'Wanderer', how: 'Your starting look', price: 0, perk: {}, dir: 'hero', fw: 162, fh: 162, foot: 112, scale: 3.4, big: 1,
       anims: { idle: ['idle', 10], attack1: ['attack1', 7], attack3: ['attack3', 8], take_hit: ['take_hit', 3], run: ['run', 8], death: ['death', 7] } },
@@ -86,6 +88,14 @@ window.ITEMS = (() => {
       anims: { idle: ['Idle', 6], attack1: ['Attack1', 4], attack3: ['Attack2', 10], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 6] } },
     { id: 'bluewitch', cx: 87, name: 'Blue Witch', how: 'A secret: start a work session called "potion" or "witch"', secret: true, perk: { dmgPct: 0.08, crit: 0.05 }, dir: 'skins/blue-witch', fw: 174, fh: 50, foot: 48, scale: 4.2, big: 0.55,
       anims: { idle: ['Idle', 6], attack1: ['Attack1', 9], attack3: ['Attack2', 5], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 12] } },
+    { id: 'rat', cx: 35, name: 'Sewer Rat', how: 'Dropped by Goblins, rarely', drop: 'goblin', perk: { gold: 0.25, hpPct: -0.1 }, dir: 'skins/monster-rat', fw: 70, fh: 70, foot: 45, scale: 5.6, big: 0.55,
+      anims: { idle: ['idle', 10], attack1: ['attack_bite', 12], attack3: ['attack_bite', 12], take_hit: ['hurt', 3], run: ['run', 8], death: ['rat-death', 6] } },
+    { id: 'bat', cx: 47, name: 'Night Bat', how: 'Dropped by Flying Eyes, rarely', drop: 'flying_eye', perk: { spd: 0.18, dmgPct: -0.08 }, dir: 'skins/monster-bat', fw: 87, fh: 87, foot: 78, scale: 2.9, big: 1.2,
+      anims: { idle: ['fly', 11], attack1: ['attack', 11], attack3: ['attack', 11], take_hit: ['hurt', 3], run: ['fly', 11], death: ['death', 4] } },
+    { id: 'mimic', cx: 77, name: 'Mimic', how: 'Dropped by the Evil Wizard, rarely', drop: 'boss', perk: { dmgPct: 0.25, spd: -0.12 }, dir: 'skins/monster-mimic', fw: 146, fh: 146, foot: 83, scale: 4.4, big: 0.8,
+      anims: { idle: ['idle_transformed', 9], attack1: ['attack_1', 14], attack3: ['attack_2', 13], take_hit: ['hurt', 3], run: ['walk', 6], death: ['death', 6] } },
+    { id: 'goo', cx: 77, name: 'Slime', how: 'A secret: start a work session called "slime"', secret: true, perk: { hpPct: 0.3, spd: -0.1 }, dir: 'skins/monster-slime', fw: 156, fh: 156, foot: 87, scale: 5.6, big: 0.6,
+      anims: { idle: ['idle', 14], attack1: ['attack', 19], attack3: ['attack', 19], take_hit: ['hurt', 3], run: ['walk', 6], death: ['death', 11] } },
   ];
 
   // Dyes tint the hero (any outfit). Looks only.
@@ -146,11 +156,14 @@ window.ITEMS = (() => {
       it.crit && `+${Math.round(it.crit * 100)}% crit`, it.gold && `+${Math.round(it.gold * 100)}% gold`].filter(Boolean).join(' · ');
   }
   // A short description of an outfit's perk, e.g. "+12% max HP".
-  function perkText(o) {
-    const p = (o && o.perk) || {};
-    return [p.dmgPct && `+${Math.round(p.dmgPct * 100)}% damage`, p.hpPct && `+${Math.round(p.hpPct * 100)}% max HP`,
-      p.spd && `+${Math.round(p.spd * 100)}% attack speed`, p.crit && `+${Math.round(p.crit * 100)}% crit`,
-      p.gold && `+${Math.round(p.gold * 100)}% gold`].filter(Boolean).join(' · ');
+  // Strengths come first; a monster skin's weakness is a negative number, e.g. "+25% gold · −10% max HP".
+  function perkParts(o) {
+    const p = (o && o.perk) || {}, f = (v, what) => v ? [v, `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}% ${what}`] : null;
+    return [f(p.dmgPct, 'damage'), f(p.hpPct, 'max HP'), f(p.spd, 'attack speed'), f(p.crit, 'crit'), f(p.gold, 'gold')]
+      .filter(Boolean).sort((a, b) => (b[0] > 0) - (a[0] > 0));
   }
-  return { perkText, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, PETS, PET_RATE, byId, icon, effect, BAG_SIZE: 30 };
+  function perkText(o) { return perkParts(o).map(x => x[1]).join(' · '); }
+  // The same, as HTML with the weakness marked (class "debuff").
+  function perkHtml(o) { return perkParts(o).map(([v, t]) => v < 0 ? `<span class="debuff">${t}</span>` : t).join(' · '); }
+  return { perkText, perkHtml, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, PETS, PET_RATE, byId, icon, effect, BAG_SIZE: 30 };
 })();
