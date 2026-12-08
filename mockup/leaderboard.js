@@ -321,7 +321,7 @@
           <div class="trow thead"><span>Rank</span><span>Hero</span><span>${tab === 'all' ? 'All time' : 'This week'}</span><span>Today</span><span>Level</span></div>
           ${sorted.length ? sorted.map((r, i) => { const [stxt, scol] = statusOf(r), h = tab === 'all' ? r.total_seconds : r.week_seconds, ref = tab === 'all' ? sorted.reduce((m, x) => Math.max(m, x.total_seconds), 0) : sorted.reduce((m, x) => Math.max(m, x.week_seconds), 0); return `<a class="trow ${r.user_id === me ? 'me' : ''}" href="#profile/${r.user_id}" title="See ${esc(r.name)}'s profile">
             <span class="rk" style="color:${RANK[i] || '#8f8a80'}">${i + 1}</span>
-            <span class="who-cell">${petOf(r) ? `<span class="row-pet" title="${esc((ITEMS.PETS.find(x => x.id === petOf(r)) || {}).name)}">${petHtml(petOf(r), { size: 34, w: 40 })}</span>` : '<span class="row-pet none"></span>'}<span class="who2"><b>${esc(r.name)}</b><small style="color:${scol}">${stxt}</small></span></span>
+            <span class="who-cell"><span class="row-hero">${heroSprite(r.user_id === me ? GAME.S.outfit : r.outfit, { w: 48, h: 48, size: 0.8, ground: 3, dye: r.user_id === me ? GAME.S.dye : r.dye })}</span><span class="who2"><b>${esc(r.name)}</b><small style="color:${scol}">${stxt}</small></span></span>
             <span class="hrs"><b>${hours(h)}</b><i><i style="width:${ref ? Math.max(2, 100 * h / ref) : 0}%"></i></i></span>
             <span class="dim">${r.today_seconds ? dur(r.today_seconds) : '—'}</span><span class="dim">Lv ${r.level}</span></a>`; }).join('')
           : '<div class="trow empty">No one has logged hours yet. Be the first.</div>'}

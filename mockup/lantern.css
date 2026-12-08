@@ -506,3 +506,5 @@ a.trow:not(.thead):hover { background: #ffffff08; } a.trow.me:hover { background
 .pb-pet { margin: 0 0 4px -36px; }
 @media (max-width: 760px) { .pod .pod-pet { transform: scale(.7); transform-origin: bottom left; } .pod .pod-pet.r { transform-origin: bottom right; } .row-pet { display: none; } .yard-pet { left: 0; } }
 .pet-yard.empty .pet-shadow { display: none; }
+.row-hero { width: 48px; height: 48px; border-radius: 10px; background: radial-gradient(ellipse at 50% 90%, #2a2f40, #0d0e13 75%); border: 1px solid #2c2e3a; overflow: hidden; flex: none; }
+@media (max-width: 760px) { .row-hero { width: 40px; height: 40px; } }
