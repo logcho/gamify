@@ -132,7 +132,7 @@
         </div>
         <div class="da-side"><span class="kicker rv">Rival</span>${rv
           ? `<b>${esc(rv.name)}</b><span class="small" style="color:#c9c2b4">Level ${rv.level} · ${esc(rv.group_name)}</span><span class="da-stake theirs">${theirs}</span>
-             <div class="da-rival-spr">${heroSprite(rv.outfit, { w: 220, h: 180, size: 2, flip: true })}</div>`
+             <div class="da-rival-spr">${heroSprite(rv.outfit, { w: 220, h: 180, size: 2, flip: true, dye: rv.dye })}</div>`
           : `<b class="dim">Who's it going to be?</b><span class="small dim">Pick a rival below</span><span class="da-stake theirs">Waiting for a rival</span>
              <div class="da-rival-spr ghost">${heroSprite('wanderer', { w: 220, h: 180, size: 2, flip: true })}</div>`}</div>
       </div></section>`;
@@ -163,7 +163,7 @@
         </div>
         <div class="da-side"><span class="kicker rv">Rival</span><b>${esc(d.rival_name)}</b><span class="da-time">${dur(them)}</span>
           <span class="small ${studying ? 'good' : 'dim-l'}">${studying ? `Working now · ${dur((Date.now() - new Date(d.rival_studying)) / 1000)}` : 'Not working'}</span>
-          ${heroSprite(d.rival_outfit, { w: 220, h: 180, size: 2, flip: true, fight: studying })}</div>
+          ${heroSprite(d.rival_outfit, { w: 220, h: 180, size: 2, flip: true, fight: studying, dye: d.rival_dye })}</div>
       </div></section>`;
   }
 

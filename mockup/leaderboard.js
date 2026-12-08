@@ -279,7 +279,7 @@
     const val = r => tab === 'level' ? `Lv ${r.level}` : hours(r[key]);
     const podium = sorted.slice(0, 3);
     const podiumHtml = podium.length ? [1, 0, 2].filter(i => podium[i]).map(i => { const p = podium[i]; return `<a class="pod" href="#profile/${p.user_id}" title="See ${esc(p.name)}'s profile">
-        ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2, fight: isStudying(p) })}
+        ${heroSprite(p.outfit, { w: 220, h: 170, size: 2, flip: i === 2, fight: isStudying(p), dye: p.dye })}
         <div class="pod-name"><span>${esc(p.name)}</span><b>${val(p)}</b><small>${isStudying(p) ? '<i class="live">Working now</i> · ' : ''}Level ${p.level}</small></div>
         <div class="pod-step" style="height:${[110, 78, 56][i]}px;border-color:${RANK[i]}"><span style="color:${RANK[i]}">${i + 1}</span></div></a>`; }).join('') : '';
     const myIdx = sorted.findIndex(r => r.user_id === me);

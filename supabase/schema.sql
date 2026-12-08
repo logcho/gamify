@@ -280,9 +280,10 @@ drop function if exists public.leaderboard(date);
 -- studying_since is only returned while the player's game has checked in during the last 5 minutes,
 -- so a closed laptop doesn't show as "studying now" forever.
 drop function if exists public.leaderboard(date, uuid, text);
+drop function if exists public.leaderboard(date, uuid, text, date);   -- the return type gained dye
 create or replace function public.leaderboard(week_start date, gid uuid default null, by text default 'week', today date default null)
 returns table (user_id uuid, name text, level int, week_seconds bigint, total_seconds bigint, today_seconds bigint,
-               outfit text, studying_since timestamptz, last_seen timestamptz)
+               outfit text, studying_since timestamptz, last_seen timestamptz, dye text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 begin
@@ -290,7 +291,7 @@ begin
   if gid is not null and not public.is_member(gid) then raise exception 'You''re not in that group.'; end if;
   return query
     with totals as (
-      select p.id, p.name, p.level, p.global_visible, p.outfit, p.updated_at,
+      select p.id, p.name, p.level, p.global_visible, p.outfit, p.dye, p.updated_at,
              case when p.updated_at > now() - interval '5 minutes' then p.studying_since end as studying,
              coalesce(sum(d.seconds) filter (where d.day >= week_start and d.day < week_start + 7), 0)::bigint as week_s,
              coalesce(sum(d.seconds), 0)::bigint as total_s,
@@ -304,7 +305,7 @@ begin
                                               t.total_s desc) as rn
       from totals t
     )
-    select r.id, r.name, r.level, r.week_s, r.total_s, r.today_s, r.outfit, r.studying, r.updated_at from ranked r
+    select r.id, r.name, r.level, r.week_s, r.total_s, r.today_s, r.outfit, r.studying, r.updated_at, r.dye from ranked r
     where gid is not null or r.rn <= 100 or r.id = auth.uid()
     order by r.rn;
 end $$;
@@ -355,10 +356,11 @@ create policy "players read their duels" on public.duels for select to authentic
 -- No insert/update policies: duels change only through the functions below.
 
 -- People you can challenge: everyone who shares a group with you.
+drop function if exists public.duel_rivals();   -- the return type gained dye
 create or replace function public.duel_rivals()
-returns table (id uuid, name text, level int, outfit text, group_name text)
+returns table (id uuid, name text, level int, outfit text, group_name text, dye text)
 language sql stable security definer set search_path = public as $$
-  select distinct on (p.id) p.id, p.name, p.level, p.outfit, g.name
+  select distinct on (p.id) p.id, p.name, p.level, p.outfit, g.name, p.dye
   from group_members mine
   join group_members other on other.group_id = mine.group_id and other.user_id <> mine.user_id
   join profiles p on p.id = other.user_id
@@ -422,7 +424,7 @@ drop function if exists public.duels_mine();
 create or replace function public.duels_mine()
 returns table (id uuid, day date, ends_at timestamptz, state text, gold int, my_item text, rival_item text, i_challenged boolean,
                rival_id uuid, rival_name text, rival_level int, rival_outfit text, rival_studying timestamptz,
-               my_seconds int, rival_seconds int, winner text, created_at timestamptz, my_base int)
+               my_seconds int, rival_seconds int, winner text, created_at timestamptz, my_base int, rival_dye text)
 language sql stable security definer set search_path = public as $$
   with mine as (
     select d.*, d.challenger = auth.uid() as ic,
@@ -447,7 +449,7 @@ language sql stable security definer set search_path = public as $$
          case when r.st <> 'done' then null
               when r.c_sec = r.o_sec then 'tie'
               when (r.c_sec > r.o_sec) = r.ic then 'me' else 'rival' end,
-         r.created_at, case when r.ic then r.c_base else r.o_base end
+         r.created_at, case when r.ic then r.c_base else r.o_base end, p.dye
   from ranked r join profiles p on p.id = r.rid
   where auth.uid() is not null and (r.st in ('pending', 'active') or r.rn <= 50)
   order by r.st in ('pending', 'active') desc, r.ends_at desc;
