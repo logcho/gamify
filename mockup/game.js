@@ -9,7 +9,7 @@ const OPTS = Object.assign({ canvasLabels: true, textScale: 1 }, window.GAME_OPT
 const STATS = [
   { id: 'str', name: 'Strength', icon: 'crossed-swords', effect: '+3 damage' },
   { id: 'vit', name: 'Vitality', icon: 'dragon-head',    effect: '+20 max HP' },
-  { id: 'agi', name: 'Agility',  icon: 'hourglass',      effect: '+5% attack speed' },
+  { id: 'agi', name: 'Agility',  icon: 'hourglass',      effect: '+8% attack speed' },
   { id: 'luk', name: 'Luck',     icon: 'gems',           effect: '+2% crit, +5% gold' },
 ];
 // topic labels for the coding page
@@ -80,7 +80,7 @@ function gearBonus() {
 // The worn outfit's perk (items.js): dmgPct and hpPct multiply, the rest add like gear.
 const perk = () => ((IT.OUTFITS.find(o => o.id === S.outfit) || {}).perk) || {};
 const power = () => Math.round((8 + S.level * 2 + st('str') * 3 + gearBonus().dmg) * (1 + (perk().dmgPct || 0)));
-const atkSpeed = () => 1 + st('agi') * 0.05 + gearBonus().spd + (perk().spd || 0);
+const atkSpeed = () => 1 + st('agi') * 0.08 + gearBonus().spd + (perk().spd || 0);
 const crit = () => Math.min(0.6, 0.05 + st('luk') * 0.02 + gearBonus().crit + (perk().crit || 0));
 const goldMult = () => 1 + st('luk') * 0.05 + gearBonus().gold + (perk().gold || 0) + (S.sage ? 0.25 : 0);
 const maxHp = () => Math.round((100 + (S.level - 1) * 15 + st('vit') * 20 + gearBonus().hp) * (1 + (perk().hpPct || 0)));
@@ -392,7 +392,8 @@ function celebrate() {
 function heroAttack(strike = false) {
   busy = true;
   const anim = strike ? 'attack3' : 'attack1', n = hero.s.anims[anim];   // outfits have shorter swings than the default hero
-  hero.play(anim, { fps: Math.max(strike ? 14 : 13, n / 0.75), loop: false,   // long monster swings play faster, so they don't slow the attacks
+  // Long monster swings play faster, so they don't slow the attacks; very fast heroes swing faster still, so speed past ~1.8× isn't wasted.
+  hero.play(anim, { fps: Math.max(strike ? 14 : 13, n / 0.75) * Math.max(1, atkSpeed() / 1.8), loop: false,
     onFrame: [Math.min(strike ? 4 : 3, n - 2), () => {
       if (strike) hit(Math.round(power() * 12), true, true);
       else { const c = Math.random() < crit(); hit(Math.round(power() * (c ? 2 : 1) * (0.9 + Math.random() * 0.2)), c, false); }

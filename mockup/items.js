@@ -29,12 +29,12 @@ window.ITEMS = (() => {
     { id: 'wyrmscale', name: 'Wyrmscale Mail', slot: 'armor', rarity: 'Epic', lv: 7, price: 4200, hp: 60, icon: 'A_Armor05', note: 'Scales still warm.' },
     { id: 'cuirass', name: 'Gilded Cuirass', slot: 'armor', rarity: 'Epic', lv: 11, price: 10000, hp: 90, icon: 'A_Armour03', note: 'Catches the light, and the blows.' },
     // boots
-    { id: 'travelboots', name: 'Traveler\'s Boots', slot: 'boots', rarity: 'Common', lv: 2, price: 650, spd: 0.03, icon: 'A_Shoes01', note: 'Broken in on a thousand roads.' },
-    { id: 'windstep', name: 'Windstep Boots', slot: 'boots', rarity: 'Rare', lv: 6, price: 1900, spd: 0.06, icon: 'A_Shoes07', note: 'Your feet feel lighter.' },
-    { id: 'shadowstep', name: 'Shadowstep Boots', slot: 'boots', rarity: 'Epic', lv: 10, price: 6500, spd: 0.1, icon: 'A_Shoes05', note: 'Hardly touch the ground.' },
+    { id: 'travelboots', name: 'Traveler\'s Boots', slot: 'boots', rarity: 'Common', lv: 2, price: 650, spd: 0.05, icon: 'A_Shoes01', note: 'Broken in on a thousand roads.' },
+    { id: 'windstep', name: 'Windstep Boots', slot: 'boots', rarity: 'Rare', lv: 6, price: 1900, spd: 0.1, icon: 'A_Shoes07', note: 'Your feet feel lighter.' },
+    { id: 'shadowstep', name: 'Shadowstep Boots', slot: 'boots', rarity: 'Epic', lv: 10, price: 6500, spd: 0.15, icon: 'A_Shoes05', note: 'Hardly touch the ground.' },
     // charms
     { id: 'luckyring', name: 'Lucky Ring', slot: 'charm', rarity: 'Common', lv: 3, price: 1100, gold: 0.1, icon: 'Ac_Ring02', note: 'Coins seem to find you.' },
-    { id: 'tearpendant', name: 'Tear Pendant', slot: 'charm', rarity: 'Rare', lv: 4, price: 2000, spd: 0.08, icon: 'Ac_Necklace07', note: 'Hums when you hurry.' },
+    { id: 'tearpendant', name: 'Tear Pendant', slot: 'charm', rarity: 'Rare', lv: 4, price: 2000, spd: 0.12, icon: 'Ac_Necklace07', note: 'Hums when you hurry.' },
     { id: 'rubyamulet', name: 'Ruby Amulet', slot: 'charm', rarity: 'Rare', lv: 6, price: 2800, crit: 0.04, icon: 'Ac_Necklace01', note: 'A red glint before every crit.' },
     { id: 'clover', name: 'Gilded Clover', slot: 'charm', rarity: 'Rare', lv: 8, price: 3600, gold: 0.15, icon: 'I_Clover', note: 'Four leaves, all gold.' },
     // trophies: never in the shop, only dropped by the monster named in `from` (game.js rollDrop)
