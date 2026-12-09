@@ -975,7 +975,7 @@ window.GAME = {
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
   pouch, collectPouch, setPet, petOf, petUnlocked,
   shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,
-  bagFree, slotOpen, countInBag, outfitOf, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
+  bagFree, slotOpen, countInBag, outfitOf, addXp, addToBag, rollDrop, rollLookDrop, log, renderHud, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
 };
 

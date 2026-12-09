@@ -3,11 +3,14 @@
 //
 // Rules that keep it a break and not a way around working:
 // - Strength comes only from the hero: level, stats, gear and the outfit's perk (game.js power, maxHp, ...).
-// - The arena gives no XP and no gold.
-// - Break time is earned by working: 5 minutes per 25 minutes worked, banked up to 30 minutes. The clock only
-//   runs while you're fighting.
-// Rewards are looks and bragging rights: wave milestones (a badge, a wallpaper, a dye, two more badges) and a
-// best-wave board for each group, per week. Load after game.js, sprites.js, leaderboard.js and badges.js.
+//   Attack speed makes every swing faster, so more hits land and the special charges sooner.
+// - Break time is earned by working: 5 minutes per 25 minutes worked, banked up to 30 minutes, plus 5 free
+//   minutes every 24 hours for players who drop in without working. The clock only runs while you're fighting.
+// - It's hard on purpose: monsters get much tougher each wave and the hero heals only after a boss, so a run
+//   ends early if you're not good yet.
+// Kills pay gold, a little XP and the odd item, carried until the next boss banks them. Falling or quitting
+// loses what you carry; the break running out keeps it. Wave milestones (a badge, a wallpaper, a dye, two
+// more badges) and a best-wave board per group and week. Load after game.js, sprites.js, leaderboard.js, badges.js.
 window.ARENA = (() => {
   const G = GAME, S = GAME.S, I = ITEMS;
   const el = id => document.getElementById(id);
@@ -16,22 +19,27 @@ window.ARENA = (() => {
   const LB = () => window.LEADERBOARD;
 
   // ---------- break time ----------
-  const EARN_EVERY = 25 * 60, EARN = 5 * 60, CAP = 30 * 60, STARTER = 5 * 60;   // a first taste before any work
+  const EARN_EVERY = 25 * 60, EARN = 5 * 60, CAP = 30 * 60, DAILY = 5 * 60, DAY = 24 * 3600 * 1000;
   function A() {
-    if (!S.arena || typeof S.arena !== 'object') S.arena = { bank: STARTER, from: S.totalSec, best: 0, week: '', weekBest: 0, runs: 0 };
+    const fresh = { bank: 0, from: S.totalSec, best: 0, week: '', weekBest: 0, runs: 0, daily: 0 };
+    if (!S.arena || typeof S.arena !== 'object') S.arena = fresh;
     const a = S.arena;
-    for (const [k, v] of Object.entries({ bank: STARTER, from: S.totalSec, best: 0, week: '', weekBest: 0, runs: 0 })) if (a[k] === undefined || a[k] === null) a[k] = v;
+    for (const [k, v] of Object.entries(fresh)) if (a[k] === undefined || a[k] === null) a[k] = v;
     return a;
   }
-  // Credit break time for hours worked since the last credit. A full bank doesn't fill further.
+  // Credit break time for hours worked since the last credit, and the free 5 minutes once every 24 hours.
+  // A full bank doesn't fill further (the daily gift waits until there's room).
   function credit() {
-    const a = A();
+    const a = A(), now = Date.now();
+    if (!(a.daily <= now)) a.daily = 0;   // a clock set back, or a save from elsewhere
+    if (now - a.daily >= DAY && a.bank < CAP) { a.bank = Math.min(CAP, a.bank + DAILY); a.daily = now; }
     if (!(a.from <= S.totalSec)) a.from = S.totalSec;   // Start over, or a save from elsewhere
     const n = Math.floor((S.totalSec - a.from) / EARN_EVERY);
     if (n > 0) { a.bank = Math.min(CAP, a.bank + n * EARN); a.from += n * EARN_EVERY; }
     if (a.bank >= CAP) { a.bank = CAP; a.from = S.totalSec; }
     return a;
   }
+  const dailyIn = () => Math.max(0, (A().daily + DAY - Date.now()) / 1000);
   const nextIn = () => { const a = credit(); return a.bank >= CAP ? 0 : EARN_EVERY - (S.totalSec - a.from); };
   const week = () => (LB() && LB().monday ? LB().monday() : G.mondayKey());
   const weekBest = () => { const a = A(); return a.week === week() ? a.weekBest : 0; };
@@ -54,7 +62,7 @@ window.ARENA = (() => {
     goblin: { dir: 'monsters/goblin', move: ['run', 8], anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, foot: 100, scale: 3.5, hp: 1, dmg: 1, speed: 125, range: 110 },
     skeleton: { dir: 'monsters/skeleton', move: ['walk', 4], anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, foot: 100, scale: 3.5, hp: 1.6, dmg: 1.2, speed: 85, range: 115 },
     flying_eye: { dir: 'monsters/flying_eye', move: ['flight', 8], anims: { idle: ['flight', 8], attack: 8, take_hit: 4, death: 4 }, foot: 112, scale: 3.3, hp: 0.7, dmg: 0.9, speed: 115, range: 110, hover: 70 },
-    boss: { dir: 'boss', move: ['move', 8], anims: { idle: 8, attack: 8, take_hit: 4, death: 5 }, foot: 104, scale: 3.4, hp: 9, dmg: 2.2, speed: 70, range: 175, boss: true },
+    boss: { dir: 'boss', move: ['move', 8], anims: { idle: 8, attack: 8, take_hit: 4, death: 5 }, foot: 104, scale: 3.4, hp: 12, dmg: 2.4, speed: 75, range: 175, boss: true },
   };
   const NAMES = { mushroom: 'Mushroom', goblin: 'Goblin', skeleton: 'Skeleton', flying_eye: 'Flying Eye', boss: 'Evil Wizard' };
   const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
@@ -86,13 +94,21 @@ window.ARENA = (() => {
   // ---------- the run ----------
   let cv, ctx, run = null, raf = 0, last = 0, keys = {}, pressed = {};
   const RULE = { heroSpeed: 330, jumpV: 760, gravity: 2100, dodgeTime: 0.32, dodgeSpeed: 720, dodgeCd: 0.8, invulnHit: 0.6,
-    reach: 140, specialPerHit: 0.07, specialPerKill: 0.12, whirlRange: 270, whirlMult: 3, healPerWave: 0.12 };
+    reach: 140, specialPerHit: 0.06, specialPerKill: 0.1, whirlRange: 270, whirlMult: 3,
+    swing: 0.44, minSwing: 0.2,             // seconds per swing at 1.0× attack speed, and the fastest allowed
+    hpGrowth: 0.2, dmgGrowth: 0.12, baseDmg: 10 };   // monsters per wave; the hero heals only after a boss
+  // What a kill pays. Gold follows the main game's curve (square root, so prices stay meaningful); XP is small
+  // next to working (10 XP a minute), so the arena helps but never replaces it.
+  const killGold = (n, boss) => Math.max(1, Math.round((boss ? 10 + 3 * n : Math.ceil(Math.sqrt(n) / 2)) * G.goldMult()));
+  const killXp = (n, boss) => boss ? 3 * n : 1 + Math.floor(n / 10);
+  const swingTime = () => Math.max(RULE.minSwing, RULE.swing / Math.max(0.6, G.atkSpeed()));
 
   function newRun() {
     const hp = G.maxHp();
     return {
       wave: 0, toSpawn: 0, spawnT: 0, gap: 1.5, banner: '', bannerT: 0, mons: [], floaters: [], parts: [],
       hero: { x: W * 0.4, y: 0, vy: 0, face: 1, hp, maxHp: hp, anim: 'idle', t: 0, atk: null, combo: 0, comboT: 0, inv: 0, dodge: 0, dodgeCd: 0, hurt: 0, special: 0, whirl: 0, dead: 0 },
+      carry: { gold: 0, xp: 0, loot: [] }, got: { gold: 0, xp: 0, items: [], sold: 0, looks: [], levels: 0 }, lost: null,
       kills: 0, bosses: 0, combo: 0, bestCombo: 0, used: 0, paused: false, over: null, shake: 0, time: 0, zone: 0, worstHit: null,
     };
   }
@@ -100,24 +116,38 @@ window.ARENA = (() => {
   function waveSetup(n) {
     const r = run; r.wave = n; r.zone = Math.floor((n - 1) / 5) % G.ZONES.length;
     const boss = n % 5 === 0;
-    r.toSpawn = boss ? 1 + Math.floor(n / 5) : 3 + Math.floor(n * 1.3);
+    r.toSpawn = boss ? 2 + Math.floor(n / 5) : 4 + Math.floor(n * 1.4);   // a boss comes with escorts
     r.bossPending = boss; r.spawnT = 0.6;
-    r.banner = boss ? `Wave ${n} · Boss` : `Wave ${n}`; r.bannerT = 2;
-    if (n > 1) { const h = r.hero; h.hp = Math.min(h.maxHp, h.hp + Math.round(h.maxHp * RULE.healPerWave)); }
+    const afterBoss = n > 1 && (n - 1) % 5 === 0;
+    if (afterBoss) { const h = r.hero; h.hp = h.maxHp; float(h.x, GROUND - 200, 'Healed', '#8fe39a', 26, 1.4); }
+    r.banner = boss ? `Wave ${n} · Boss` : afterBoss ? `Wave ${n} · Healed` : `Wave ${n}`; r.bannerT = 2;
+  }
+  // A boss kill banks everything carried: gold, XP and items go to the hero at once.
+  function bank() {
+    const r = run, c = r.carry, g = r.got;
+    if (c.gold) { S.gold += c.gold; g.gold += c.gold; }
+    if (c.xp) { g.levels += G.addXp(c.xp, false) || 0; g.xp += c.xp; }
+    for (const id of c.loot) { if (G.addToBag(id)) g.items.push(id); else { const p = G.sellPrice(id); S.gold += p; g.gold += p; g.sold++; } }
+    const any = c.gold || c.xp || c.loot.length;
+    r.carry = { gold: 0, xp: 0, loot: [] };
+    if (any) { G.save(); G.renderHud && G.renderHud(); }
+    return any;
   }
   const kindsFor = n => n < 3 ? ['mushroom', 'goblin'] : n < 6 ? ['mushroom', 'goblin', 'skeleton'] : ['mushroom', 'goblin', 'skeleton', 'flying_eye'];
   function spawn() {
     const r = run, n = r.wave, kind = r.bossPending ? 'boss' : kindsFor(n)[Math.floor(Math.random() * kindsFor(n).length)];
     r.bossPending = false;
     const m = MON[kind], side = Math.random() < 0.5 ? -1 : 1;
-    const hpMul = 1 + 0.14 * (n - 1), dmgMul = 1 + 0.09 * (n - 1);
+    const hpMul = 1 + RULE.hpGrowth * (n - 1), dmgMul = 1 + RULE.dmgGrowth * (n - 1);
     const maxHp = Math.round(40 * m.hp * hpMul);
-    r.mons.push({ kind, m, x: side < 0 ? -60 : W + 60, face: -side, hp: maxHp, maxHp, dmg: Math.round(8 * m.dmg * dmgMul),
+    r.mons.push({ kind, m, x: side < 0 ? -60 : W + 60, face: -side, hp: maxHp, maxHp, dmg: Math.round(RULE.baseDmg * m.dmg * dmgMul),
+      speed: m.speed * Math.min(1.35, 1 + 0.012 * n), rest: Math.max(0.5, 1 - 0.015 * n),
       state: 'move', t: 0, poise: 0, cd: 0.5 + Math.random() * 0.6, vx: 0, flash: 0, alpha: 1, hit: false, bob: Math.random() * 6 });
     r.toSpawn--;
   }
   const alive = () => run.mons.filter(x => x.state !== 'dead');
-  const maxAlive = n => Math.min(6, 2 + Math.floor(n / 3));
+  const maxAlive = n => Math.min(7, 2 + Math.floor(n / 2.5));
+  const spawnGap = n => Math.max(0.45, 1.05 - 0.025 * n) + Math.random() * 0.5;
 
   function float(x, y, text, color, size = 22, life = 0.9) { run.floaters.push({ x, y, text, color, size, life, vy: -70 }); }
   function burst(x, y, color, n = 12) { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 240; run.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, life: 0.5 + Math.random() * 0.4, color }); } }
@@ -130,8 +160,15 @@ window.ARENA = (() => {
     const h = run.hero; h.special = Math.min(1, h.special + RULE.specialPerHit);
     run.combo++; run.bestCombo = Math.max(run.bestCombo, run.combo);
     if (mo.hp <= 0) {
-      mo.state = 'dead'; mo.t = 0; run.kills++; if (mo.m.boss) { run.bosses++; run.shake = 10; }
+      mo.state = 'dead'; mo.t = 0; run.kills++;
       h.special = Math.min(1, h.special + RULE.specialPerKill);
+      const n = run.wave, boss = !!mo.m.boss, c = run.carry, gold = killGold(n, boss);
+      c.gold += gold; c.xp += killXp(n, boss);
+      float(mo.x + 34, GROUND - 120 - (mo.m.hover || 0), `+${gold}g`, '#f2c95b', boss ? 24 : 16, 1.1);
+      const drop = G.rollDrop(mo.kind, boss);
+      if (drop) { c.loot.push(drop); float(mo.x, GROUND - 190 - (mo.m.hover || 0), `${I.byId[drop].name}!`, '#b98cff', 22, 1.8); }
+      const look = G.rollLookDrop(mo.kind, boss); if (look) run.got.looks.push(look);
+      if (boss) { run.bosses++; run.shake = 10; if (bank()) { run.banner = 'Loot banked'; run.bannerT = 1.6; } }
     } else if ((!mo.m.boss || crit) && mo.poise <= 0) { mo.state = 'hurt'; mo.t = 0; mo.poise = 1.4; }   // flinches, but not on every hit
   }
   function hurtHero(dmg, mo) {
@@ -151,7 +188,7 @@ window.ARENA = (() => {
     }
     const which = h.comboT > 0 && h.combo % 2 === 1 ? 'attack3' : 'attack1';
     h.combo = which === 'attack1' ? 1 : 2; h.comboT = 0;
-    h.atk = { anim: which, t: 0, dur: 0.44 / Math.max(0.6, G.atkSpeed()), hit: false };
+    h.atk = { anim: which, t: 0, dur: swingTime(), hit: false };
   }
   function heroSpecial() {
     const h = run.hero; if (h.special < 1 || h.dead || h.whirl > 0) return;
@@ -211,7 +248,7 @@ window.ARENA = (() => {
     // waves
     if (r.bannerT > 0) r.bannerT -= dt;
     if (!r.wave) waveSetup(1);
-    if (r.toSpawn > 0) { r.spawnT -= dt; if (r.spawnT <= 0 && alive().length < maxAlive(r.wave)) { spawn(); r.spawnT = 1.1 + Math.random() * 0.6; } }
+    if (r.toSpawn > 0) { r.spawnT -= dt; if (r.spawnT <= 0 && alive().length < maxAlive(r.wave)) { spawn(); r.spawnT = spawnGap(r.wave); } }
     else if (!alive().length && !h.dead && r.mons.every(mo => mo.alpha <= 0)) { r.gap -= dt; if (r.gap <= 0) { r.gap = 1.5; waveSetup(r.wave + 1); } }
     // monsters
     for (const mo of r.mons) {
@@ -226,12 +263,12 @@ window.ARENA = (() => {
           mo.hit = true;
           if (Math.abs(h.x - mo.x) < m.range + 35 && (m.hover || h.y < 90) && !h.dead) hurtHero(mo.dmg, mo);
         }
-        if (mo.t >= dur) { mo.state = 'move'; mo.t = 0; mo.cd = (m.boss ? 0.9 : 1) + Math.random() * 0.7; }
+        if (mo.t >= dur) { mo.state = 'move'; mo.t = 0; mo.cd = (m.boss ? 0.9 : 1) * mo.rest + Math.random() * 0.6; }
         continue;
       }
       // move toward the hero, or wait at range and attack
       mo.face = Math.sign(dx) || mo.face;
-      if (dist > m.range) { mo.x += Math.sign(dx) * m.speed * dt; mo.state = 'move'; }
+      if (dist > m.range) { mo.x += Math.sign(dx) * mo.speed * dt; mo.state = 'move'; }
       else if (mo.cd <= 0 && !h.dead) { mo.state = 'attack'; mo.t = 0; mo.hit = false; }
       else mo.state = 'wait';
     }
@@ -337,6 +374,8 @@ window.ARENA = (() => {
     el('arClock').classList.toggle('low', A().bank < 60);
     el('arCombo').textContent = r.combo > 1 ? `×${r.combo}` : '—';
     el('arDodgeBtn').style.setProperty('--cd', (100 * h.dodgeCd / RULE.dodgeCd) + '%');
+    const c = r.carry;
+    el('arPouch').textContent = c.gold || c.xp || c.loot.length ? `${c.gold}g · ${c.xp} XP${c.loot.length ? ` · ${c.loot.length} item${c.loot.length > 1 ? 's' : ''}` : ''}` : '—';
   }
 
   // ---------- loop and lifecycle ----------
@@ -353,7 +392,7 @@ window.ARENA = (() => {
   async function start() {
     if (G.studying()) return toastMsg("You're working right now. Pause or finish your session first.");
     credit();
-    if (A().bank < 10) return toastMsg('No break time left. Every 25 minutes of work earns 5 more.');
+    if (A().bank < 10) return toastMsg('No break time left. Every 25 minutes of work earns 5 more, and 5 come free every 24 hours.');
     el('arStart').disabled = true;
     try { await loadAll(); } catch { el('arStart').disabled = false; return toastMsg("Couldn't load the arena. Check your connection and try again."); }
     el('arStart').disabled = false;
@@ -370,6 +409,8 @@ window.ARENA = (() => {
   function pause(on = true) {
     if (!run || run.over) return;
     run.paused = on; el('arPause').hidden = !on;
+    const c = run.carry;
+    el('arPauseNote').textContent = c.gold || c.xp || c.loot.length ? `Ending now loses what you carry (${c.gold} gold, ${c.xp} XP${c.loot.length ? `, ${c.loot.length} item${c.loot.length > 1 ? 's' : ''}` : ''}). Beat the next boss to bank it.` : '';
     if (!on) last = performance.now();
     G.save();
   }
@@ -384,6 +425,8 @@ window.ARENA = (() => {
     r.over = why; cancelAnimationFrame(raf); raf = 0; leaveFull();
     const a = A(), reached = r.wave || 1, oldBest = a.best, wk = week();
     a.runs++;
+    if (why === 'time') bank();   // not your fault: keep what you carry
+    else if (r.carry.gold || r.carry.xp || r.carry.loot.length) r.lost = r.carry;
     a.best = Math.max(a.best, reached);
     if (a.week !== wk) { a.week = wk; a.weekBest = 0; }
     const oldWeek = a.weekBest; a.weekBest = Math.max(a.weekBest, reached);
@@ -474,11 +517,12 @@ window.ARENA = (() => {
     const a = A(), bank = a.bank, nx = nextIn();
     el('arBank').textContent = mmss(bank);
     el('arBankBar').style.width = (100 * bank / CAP) + '%';
-    el('arNext').textContent = bank >= CAP ? 'Your bank is full' : `Next 5 min after ${mmss(nx)} more work`;
+    const di = dailyIn();
+    el('arNext').textContent = bank >= CAP ? 'Your bank is full' : `Next 5 min after ${mmss(nx)} more work, or free in ${di > 3600 ? `${Math.ceil(di / 3600)} h` : `${Math.ceil(di / 60)} min`}`;
     el('arBest').textContent = a.best ? `Best: wave ${a.best}` : 'No runs yet';
     const busy = G.studying();
     el('arStart').disabled = busy || bank < 10;
-    el('arStartNote').textContent = busy ? "You're working. Pause or finish your session to play." : bank < 10 ? 'Out of break time. Work 25 minutes to earn 5 more.' : 'Uses break time only while you fight';
+    el('arStartNote').textContent = busy ? "You're working. Pause or finish your session to play." : bank < 10 ? 'Out of break time. Work 25 minutes to earn 5 more, or come back tomorrow for 5 free.' : 'Uses break time only while you fight';
     el('arLobbyHero').innerHTML = heroSprite(S.outfit, { w: 420, h: 330, size: 4, ground: 34, dye: S.dye });
     const p = G.perk(), o = G.outfitOf(S.outfit);
     el('arFighter').innerHTML = `
@@ -486,9 +530,10 @@ window.ARENA = (() => {
         <div><small>Damage</small><b>${G.power()}</b></div><div><small>Max HP</small><b>${G.maxHp()}</b></div>
         <div><small>Attack speed</small><b>${G.atkSpeed().toFixed(2)}×</b></div><div><small>Crit</small><b>${Math.round(G.crit() * 100)}%</b></div>
       </div>
+      <div class="ar-line"><span class="dim">Swings</span><span><b>${(1 / swingTime()).toFixed(1)} a second</b> (${swingTime().toFixed(2)} s each). Agility and fast gear make them quicker, so more hits land and Whirlwind charges sooner.</span></div>
       <div class="ar-line"><span class="dim">Outfit</span><span>${esc(o.name)}${I.perkHtml(o) ? ` · ${I.perkHtml(o)}` : ''}</span></div>
       <div class="ar-line"><span class="dim">Special</span><span><b>Whirlwind</b> hits everything near you. It charges as you land hits.</span></div>
-      <p class="note">Straight from your hero. The arena never changes these: only work does.</p>`;
+      <p class="note">Straight from your hero. Levels, stat points and gear come from work, plus a little XP and loot from here.</p>`;
     el('arMiles').innerHTML = MILESTONES.map(m => {
       const done = a.best >= m.wave, next = !done && MILESTONES.find(x => a.best < x.wave) === m;
       return `<div class="ar-mile ${done ? 'done' : next ? 'next' : ''}"><b>Wave ${m.wave}</b><span class="grow">${m.text}</span><span>${done ? '✓' : next ? `${m.wave - a.best} to go` : '—'}</span></div>`;
@@ -501,16 +546,22 @@ window.ARENA = (() => {
     const head = why === 'time' ? `Break's over on wave ${reached}` : why === 'quit' ? `You left on wave ${reached}` : `You fell on wave ${reached}`;
     const next = MILESTONES.find(m => a.best < m.wave);
     const tip = r.worstHit ? `What hurt most: ${/^[AEIOU]/.test(NAMES[r.worstHit.kind]) ? 'an' : 'a'} <b>${NAMES[r.worstHit.kind]}</b> hit for ${r.worstHit.dmg} on wave ${r.worstHit.wave}. More Vitality or better armor would help, and both come from working.` : 'Not a scratch. Nicely done.';
+    const g = r.got, L = r.lost, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const itemsHtml = g.items.map(id => `<b>${esc(I.byId[id].name)}</b>`).concat(g.looks.map(id => `<b>${esc((I.OUTFITS.find(o => o.id === id) || {}).name || id)}</b> (monster skin)`));
+    const rewards = `<div class="ar-sum ar-loot"><div><b class="gold-t">${g.gold}</b><small>Gold banked</small></div><div><b>${g.xp}</b><small>XP${g.levels ? ` · +${plural(g.levels, 'level')}` : ''}</small></div><div><b>${g.items.length + g.looks.length}</b><small>Items</small></div></div>
+      ${itemsHtml.length ? `<p class="small center-t">Found: ${itemsHtml.join(', ')}${g.sold ? ` <span class="dim">(${plural(g.sold, 'item')} sold: your bag was full)</span>` : ''}</p>` : ''}
+      ${L ? `<p class="small center-t bad-t">Lost what you carried since the last boss: ${L.gold} gold, ${L.xp} XP${L.loot.length ? `, ${plural(L.loot.length, 'item')}` : ''}.</p>` : ''}`;
     el('arOverBox').innerHTML = `
       <div class="stack-xs center-t"><span class="kicker ${why === 'fell' ? 'bad' : ''}">${head}</span>
         <h1>${newBest ? `New best: Wave ${reached}` : `Wave ${reached}`}</h1>
         <span class="dim">${newBest && oldBest ? `${reached - oldBest} past your old best.` : newBest ? 'Your first best. Now beat it.' : `Your best is wave ${a.best}.`}</span></div>
       <div class="ar-sum"><div><b>${r.kills}</b><small>Monsters</small></div><div><b>${r.bosses}</b><small>Bosses</small></div><div><b>×${r.bestCombo}</b><small>Best combo</small></div><div><b>${mmss(r.used)}</b><small>Break used</small></div></div>
+      ${rewards}
       ${fresh.map(m => `<div class="ar-unlock"><span>🏅</span><div class="stack-xs"><b>Unlocked: ${m.text.replace(/^[^:]+: /, '')}</b><small class="dim">For reaching wave ${m.wave}.</small></div></div>`).join('')}
       ${next ? `<div class="stack-xs"><div class="row small"><span class="dim">Next: <b class="txt">${m2(next)}</b></span><span class="sp"></span><span class="dim">${next.wave - a.best} waves to go</span></div><div class="bar xp"><i style="width:${Math.min(100, 100 * a.best / next.wave)}%"></i></div></div>` : ''}
       <p class="ar-tip">${tip}</p>
       <div class="row"><button class="btn go grow" data-arena="start" ${A().bank < 10 ? 'disabled' : ''}>Run again · ${mmss(A().bank)} left</button><button class="btn grow" data-arena="lobby">Back to the lobby</button></div>
-      <p class="note center-t">No XP or gold from the arena. Your hero is exactly as strong as before the run.</p>`;
+      <p class="note center-t">Bosses bank what you carry. Falling or ending the run early loses it; running out of break time keeps it.</p>`;
   }
   const m2 = m => { const [kind, name] = m.text.split(': '); return `the ${name} ${kind.toLowerCase()}`; };
 

@@ -585,3 +585,5 @@ kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; 
 .ar-stage.full .ar-hud-r { right: max(16px, env(safe-area-inset-right)); }
 @media (max-width: 1100px) { .ar-lobby-hero { opacity: .35; } }
 @media (max-width: 760px) { .ar-intro { padding: 24px 20px; } .ar-intro h1 { font-size: 34px; } .ar-lobby-hero { opacity: .35; } .ar-hud-l { width: 170px; } .ar-hud-c b { font-size: 24px; } .ar-chip b { font-size: 16px; } .ar-sum { grid-template-columns: repeat(2, 1fr); } }
+.bad-t { color: #ff9b94; }
+.ar-sum.ar-loot { grid-template-columns: repeat(3, 1fr); }

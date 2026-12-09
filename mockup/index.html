@@ -128,7 +128,7 @@
           <div class="ar-intro">
             <span class="kicker gold-t">For your breaks</span>
             <h1>The Arena</h1>
-            <p>Take the hero you built into a fight you control. Waves of monsters keep coming until you fall. How far you get depends on your level, stats and gear, so the hours you work are what make you good here.</p>
+            <p>Take the hero you built into a fight you control. Waves of monsters keep coming, each tougher than the last, and you only heal after beating a boss. How far you get depends on your level, stats and gear, so the hours you work are what make you good here.</p>
             <div class="row wrap"><button class="btn go lg" id="arStart" data-arena="start">Start a run</button><span class="dim small" id="arStartNote"></span></div>
             <span class="small gold-t" id="arBest"></span>
           </div>
@@ -140,6 +140,7 @@
           <span class="dim small" id="arNext"></span>
           <div class="ar-facts">
             <div><span class="dim">Earned</span><b>5 min per 25 min worked</b></div>
+            <div><span class="dim">Free</span><b>5 min every 24 hours</b></div>
             <div><span class="dim">Bank holds</span><b>30 min at most</b></div>
           </div>
           <p class="note">The clock only runs while you fight: pause, or sit here in the lobby, and it stops. When it reaches zero the run ends and your wave still counts.</p>
@@ -148,7 +149,7 @@
       <div class="grid3">
         <section class="panel"><header><h2>Your fighter</h2><a href="#hero" class="small">Stats and gear</a></header><div id="arFighter" class="stack-s"></div></section>
         <section class="panel" id="arBoard"></section>
-        <section class="panel"><header><h2>Arena milestones</h2></header><div id="arMiles" class="stack-xs"></div><p class="note">Looks and bragging rights only. The arena gives no XP or gold, so it can't stand in for work.</p></section>
+        <section class="panel"><header><h2>Arena milestones</h2></header><div id="arMiles" class="stack-xs"></div><p class="note">Every kill also pays gold and a little XP, and monsters can drop items. Bosses bank it; falling loses what you carry.</p></section>
       </div>
       <section class="panel ar-keys">
         <b class="h3l">Controls</b>
@@ -173,6 +174,7 @@
       <div class="ar-hud-c"><b id="arWave"></b><span id="arLeft"></span></div>
       <div class="ar-hud-r">
         <div class="ar-chip"><small>Break left</small><b id="arClock" class="gold-t">0:00</b></div>
+        <div class="ar-chip"><small>Carrying</small><b id="arPouch" class="gold-t">—</b></div>
         <div class="ar-chip"><small>Combo</small><b id="arCombo">—</b></div>
         <button class="ar-chip ar-pausebtn" data-arena="pause" aria-label="Pause">❚❚</button>
       </div>
@@ -187,7 +189,7 @@
         <button class="ar-btn attack" data-k="attack"><span>⚔</span><small>Attack</small><kbd>Space</kbd></button>
       </div>
       <div class="ar-overlay" id="arPause" hidden>
-        <b class="h2l">Paused</b><span class="dim small">The break clock is stopped.</span>
+        <b class="h2l">Paused</b><span class="dim small">The break clock is stopped.</span><span class="small bad-t" id="arPauseNote"></span>
         <div class="row"><button class="btn go" data-arena="resume">Keep fighting</button><button class="btn" data-arena="quit">End the run</button></div>
       </div>
       <div class="ar-overlay" id="arRotate" hidden><span class="ar-rot">▯</span><b class="h2l">Turn your phone sideways</b><span class="dim small">The run waits until you do.</span></div>
