@@ -13,6 +13,7 @@ window.BADGES = (() => {
     return { streak: top, day: Math.max(0, ...Object.values(S.days)) };
   };
   const hrs = n => ({ goal: n, have: () => S.totalSec / H, unit: 'h' });
+  const arenaWave = n => ({ goal: n, have: () => (S.arena && S.arena.best) || 0, unit: '', pre: 'Wave ' });
   // [id, name, icon (assets/items), what it takes, check: { goal, have(), unit } or a function]
   const LIST = [
     ['hour1', 'First Hour', 'I_Clock', 'Work your first hour.', hrs(1)],
@@ -33,6 +34,9 @@ window.BADGES = (() => {
     ['duel', 'Duelist', 'W_Sword005', 'Win a duel.', { goal: 1, have: () => S.tally.duelWins, unit: '' }],
     ['champion', 'Champion', 'Ac_Medal04', 'Finish first for a week on a group board.', { goal: 1, have: () => S.wonWeek ? 1 : 0, unit: '' }],
     ['wardrobe', 'Wardrobe', 'A_Clothing01', 'Own 3 outfits.', { goal: 3, have: () => S.looks.length, unit: '' }],
+    ['arena5', 'Arena Rookie', 'W_Sword001', 'Reach wave 5 in the Arena.', arenaWave(5)],
+    ['arena20', 'Gladiator', 'A_Armour03', 'Reach wave 20 in the Arena.', arenaWave(20)],
+    ['arena30', 'Arena Champion', 'W_Gold_Sword', 'Reach wave 30 in the Arena.', arenaWave(30)],
   ].map(([id, name, icon, how, c]) => ({ id, name, icon, how, ...c }));
   const byId = Object.fromEntries(LIST.map(b => [b.id, b]));
 

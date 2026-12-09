@@ -30,6 +30,9 @@ alter table public.profiles add column if not exists badges text[] not null defa
 -- When the player last pressed Start over (their browser's clock, ms). Hours from a hero created before
 -- then are ignored, so an old device or a stale page can't put the old hours back.
 alter table public.profiles add column if not exists reset_at bigint not null default 0;
+-- Arena (break play, mockup/arena.js): the best wave reached in the week starting arena_week (a Monday).
+alter table public.profiles add column if not exists arena_week date;
+alter table public.profiles add column if not exists arena_wave int not null default 0 check (arena_wave between 0 and 10000);
 
 create table if not exists public.study_days (
   user_id uuid not null references public.profiles on delete cascade,
@@ -316,6 +319,34 @@ begin
     order by r.rn;
 end $$;
 
+-- Arena: record your best wave this week. Only ever goes up within a week; a new week starts over.
+create or replace function public.report_arena(wk date, wave int)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Please log in again.'; end if;
+  if wave is null or wave < 1 or wave > 10000 then raise exception 'Bad wave.'; end if;
+  if wk is null or extract(isodow from wk) <> 1 or wk > current_date + 1 or wk < current_date - 8 then raise exception 'Bad week.'; end if;
+  update profiles set arena_wave = case when arena_week = wk then greatest(arena_wave, wave) else wave end, arena_week = wk
+  where id = auth.uid();
+end $$;
+
+-- Arena: best waves this week, for one of your groups or (gid null) everyone on the global board.
+create or replace function public.arena_board(wk date, gid uuid default null)
+returns table (user_id uuid, name text, level int, outfit text, dye text, wave int)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if gid is not null and not public.is_member(gid) then raise exception 'You''re not in that group.'; end if;
+  return query
+    select p.id, p.name, p.level, p.outfit, p.dye, p.arena_wave from profiles p
+    where p.arena_week = wk and p.arena_wave > 0
+      and ((gid is not null and p.id in (select m.user_id from group_members m where m.group_id = gid))
+        or (gid is null and (p.global_visible or p.id = auth.uid())))
+    order by p.arena_wave desc, p.level desc
+    limit 100;
+end $$;
+
 -- Where the caller stands among everyone who studied this week, hidden players included. No names.
 create or replace function public.global_standing(week_start date)
 returns table (players int, my_rank int, my_seconds bigint, median_seconds bigint)
@@ -505,7 +536,7 @@ begin
   if auth.uid() is null then raise exception 'Please log in again.'; end if;
   delete from study_days where user_id = auth.uid();
   delete from heroes where user_id = auth.uid();
-  update profiles set level = 1, outfit = 'wanderer', dye = 'none', wall = 'town', badges = '{}', pet = '', studying_since = null, updated_at = now(),
+  update profiles set level = 1, outfit = 'wanderer', dye = 'none', wall = 'town', badges = '{}', pet = '', arena_week = null, arena_wave = 0, studying_since = null, updated_at = now(),
     reset_at = coalesce(at, (extract(epoch from now()) * 1000)::bigint) where id = auth.uid();
   update duels set c_base = 0 where challenger = auth.uid() and status in ('pending', 'active');
   update duels set o_base = 0 where opponent = auth.uid() and status in ('pending', 'active');
@@ -517,7 +548,7 @@ declare f text;
 begin
   foreach f in array array[
     'public.report_days(jsonb, int, text, text, boolean, bigint, text, text, text[], text)', 'public.profile_card(uuid, date, date)', 'public.leaderboard(date, uuid, text, date)', 'public.global_standing(date)',
-    'public.my_groups()', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
+    'public.my_groups()', 'public.report_arena(date, int)', 'public.arena_board(date, uuid)', 'public.preview_group(text)', 'public.create_group(text)', 'public.join_group(text)',
     'public.leave_group(uuid)', 'public.delete_group(uuid)', 'public.remove_member(uuid, uuid)', 'public.new_group_code(uuid)',
     'public.duel_rivals()', 'public.duel_create(uuid, date, timestamptz, int, text)', 'public.duel_respond(uuid, boolean, text)',
     'public.duel_cancel(uuid)', 'public.duels_mine()', 'public.hero_get()', 'public.hero_put(jsonb, bigint, bigint)', 'public.reset_progress(bigint)']

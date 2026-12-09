@@ -18,7 +18,7 @@
   const STAT_EFFECT = { str: '+3 damage per point', vit: '+20 max HP per point', agi: '+5% attack speed per point', luk: '+2% crit and +5% gold per point' };
 
   // ---------- routing ----------
-  const VIEWS = ['study', 'hero', 'inventory', 'pets', 'shop', 'board', 'groups', 'history', 'duels', 'profile'];
+  const VIEWS = ['study', 'arena', 'hero', 'inventory', 'pets', 'shop', 'board', 'groups', 'history', 'duels', 'profile'];
   let view = 'study';
   function route() {
     const login = window.LEADERBOARD && LEADERBOARD.needsLogin;
@@ -67,7 +67,7 @@
     el('hdrGold').textContent = num(S.gold);
     el('heroName').textContent = heroName();
     ({ study: renderStudy, hero: renderHero, inventory: renderInventory, pets: renderPets, shop: renderShop, history: renderHistory,
-      duels: () => window.DUELS && DUELS.render(), profile: () => window.PROFILE && PROFILE.render() }[view] || (() => {}))();
+      arena: () => window.ARENA && ARENA.render(), duels: () => window.DUELS && DUELS.render(), profile: () => window.PROFILE && PROFILE.render() }[view] || (() => {}))();
   }
   document.addEventListener('game:change', render);
   document.addEventListener('game:level', render);
@@ -383,11 +383,11 @@
       return have ? `<span class="dye ${S.dye === d.id ? 'on' : ''}"><i style="background:${d.swatch}"></i>${d.name} <small>owned</small></span>`
         : `<button class="dye" data-buy="dye:${d.id}" ${S.gold < d.price ? 'disabled' : ''}><i style="background:${d.swatch}"></i>${d.name} <small>${num(d.price)} g</small></button>`;
     }).join('');
-    el('shopWalls').innerHTML = I.WALLS.map(w => {
+    el('shopWalls').innerHTML = I.WALLS.filter(w => !w.arena || S.walls.includes(w.id)).map(w => {
       const have = S.walls.includes(w.id), on = S.wall === w.id;
       const btn = have ? (on ? '<button class="btn sm ghost" disabled>Showing</button>' : `<button class="btn sm" data-wall="${w.id}">Use it</button>`) : buyBtn('wall', w.id, w.price);
       return `<div class="wallcard ${on ? 'on' : ''}"><div class="wall-prev"><div class="wall-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></div>${heroSprite(S.outfit, { w: 120, h: 96, size: 1.1, ground: 6, dye: S.dye })}</div>
-        <div class="body"><b>${w.name}</b><small class="dim">${w.price ? (have ? 'Owned' : num(w.price) + ' gold') : 'Free'}</small>${btn}</div></div>`;
+        <div class="body"><b>${w.name}</b><small class="dim">${w.arena ? 'Arena reward' : w.price ? (have ? 'Owned' : num(w.price) + ' gold') : 'Free'}</small>${btn}</div></div>`;
     }).join('');
     el('shopSupplies').innerHTML = I.SUPPLIES.map(it => `<div class="card sup">${ibox({ ...it, rarity: 'Common' }, 48)}
       <div class="stack-xs grow"><span class="nm" style="font-size:13px">${esc(it.name)}</span><span class="ef">${esc(it.effect)}${G.countInBag(it.id) ? ` · have ${G.countInBag(it.id)}` : ''}</span></div>${buyBtn('supply', it.id, it.price)}</div>`).join('');

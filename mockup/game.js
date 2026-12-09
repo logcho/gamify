@@ -51,6 +51,7 @@ const S = {
   duels: {},        // stakes this browser put into duels (duels.js): id -> { gold, item, done }
   pets: [], pet: null,   // owned pet ids and the companion (items.js PETS)
   pouchFrom: 0,     // when the companion's pouch started filling (pouch() below)
+  arena: null,      // break play (arena.js): banked break time, best waves
 };
 let duelDays = [];  // days with a duel running (set by duels.js): past time can't be logged on them
 const RULES = {

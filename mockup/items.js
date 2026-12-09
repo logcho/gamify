@@ -105,6 +105,7 @@ window.ITEMS = (() => {
     { id: 'verdant', name: 'Verdant', price: 1500, filter: 'hue-rotate(80deg) saturate(1.1)', swatch: '#5ec27a' },
     { id: 'ember', name: 'Ember', price: 1500, filter: 'hue-rotate(-25deg) saturate(1.5)', swatch: '#e5734b' },
     { id: 'shadow', name: 'Shadow', price: 1500, filter: 'grayscale(.7) brightness(.75)', swatch: '#2c2e3a' },
+    { id: 'bloodsand', name: 'Bloodsand', secret: true, arena: 15, how: 'Reach wave 15 in the Arena', price: 0, filter: 'sepia(.6) hue-rotate(-28deg) saturate(2.4) brightness(.9)', swatch: '#b5502f' },
     { id: 'moon', name: 'Moonwhite', secret: true, how: 'A secret: start a work session called "moon"', price: 0, filter: 'grayscale(1) contrast(.55) brightness(2.2)', swatch: '#ece9e2' },
   ];
 
@@ -116,6 +117,7 @@ window.ITEMS = (() => {
     { id: 'yard', name: 'Graveyard', price: 3000, scene: 'scene-yard', filter: '' },
     { id: 'frostwood', name: 'Frozen wood', price: 4500, scene: 'scene-forest', filter: 'hue-rotate(185deg) saturate(.8) brightness(1.1)' },
     { id: 'bloodmoon', name: 'Blood moon', price: 6000, scene: 'scene-yard', filter: 'hue-rotate(60deg) saturate(1.4)' },
+    { id: 'pit', name: 'The Pit', price: 0, arena: 10, how: 'Reach wave 10 in the Arena', scene: 'scene-town', filter: 'sepia(.7) hue-rotate(-25deg) saturate(1.8) brightness(.8)' },
   ];
   const wallOf = id => WALLS.find(w => w.id === id) || WALLS[0];
 

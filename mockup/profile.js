@@ -130,7 +130,7 @@
           <div class="panel">
             <header><h2>Wallpaper</h2><a href="#shop" class="small">More in the shop</a></header>
             <span class="dim small">The backdrop behind your hero. Anyone who opens your profile sees it.</span>
-            <div class="wall-picks">${I.WALLS.map(w => { const have = S.walls.includes(w.id);
+            <div class="wall-picks">${I.WALLS.filter(w => !w.arena || S.walls.includes(w.id)).map(w => { const have = S.walls.includes(w.id);
               return `<button class="wall-pick ${S.wall === w.id ? 'on' : ''} ${have ? '' : 'locked'}" data-pwall="${w.id}" title="${esc(w.name)}${have ? '' : ' · ' + w.price.toLocaleString() + ' gold in the shop'}">
                 <span class="wall-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></span><small>${esc(w.name)}${have ? '' : ' · ' + (w.price / 1000) + 'k'}</small></button>`; }).join('')}</div>
           </div>

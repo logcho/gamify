@@ -51,7 +51,7 @@
 <header class="top">
   <a class="logo" href="#study">Hoursworn</a>
   <nav id="nav">
-    <a href="#study">Work</a><a href="#hero">Hero</a><a href="#inventory">Inventory</a><a href="#pets">Pets</a><a href="#shop">Shop</a><a href="#board">Leaderboard</a><a href="#groups">Groups</a><a href="#duels">Duels</a><a href="#history">History</a><a href="#profile">Profile</a>
+    <a href="#study">Work</a><a href="#arena">Arena</a><a href="#hero">Hero</a><a href="#inventory">Inventory</a><a href="#pets">Pets</a><a href="#shop">Shop</a><a href="#board">Leaderboard</a><a href="#groups">Groups</a><a href="#duels">Duels</a><a href="#history">History</a><a href="#profile">Profile</a>
   </nav>
   <div class="top-right">
     <span class="hdr-gold"><b id="hdrGold">0</b> gold</span>
@@ -116,6 +116,84 @@
 
       <section class="panel" id="miniBoard"></section>
     </div>
+  </section>
+
+  <!-- ARENA (arena.js) -->
+  <section class="view" data-view="arena" hidden>
+    <div id="arenaLobby" class="stack">
+      <div class="ar-top">
+        <section class="ar-scene scene-forest">
+          <div class="shade"></div>
+          <div class="ar-lobby-hero" id="arLobbyHero"></div>
+          <div class="ar-intro">
+            <span class="kicker gold-t">For your breaks</span>
+            <h1>The Arena</h1>
+            <p>Take the hero you built into a fight you control. Waves of monsters keep coming until you fall. How far you get depends on your level, stats and gear, so the hours you work are what make you good here.</p>
+            <div class="row wrap"><button class="btn go lg" id="arStart" data-arena="start">Start a run</button><span class="dim small" id="arStartNote"></span></div>
+            <span class="small gold-t" id="arBest"></span>
+          </div>
+        </section>
+        <aside class="panel accent ar-bank">
+          <span class="kicker">Break time banked</span>
+          <b class="ar-bank-n" id="arBank">0:00</b>
+          <div class="bar xp"><i id="arBankBar"></i></div>
+          <span class="dim small" id="arNext"></span>
+          <div class="ar-facts">
+            <div><span class="dim">Earned</span><b>5 min per 25 min worked</b></div>
+            <div><span class="dim">Bank holds</span><b>30 min at most</b></div>
+          </div>
+          <p class="note">The clock only runs while you fight: pause, or sit here in the lobby, and it stops. When it reaches zero the run ends and your wave still counts.</p>
+        </aside>
+      </div>
+      <div class="grid3">
+        <section class="panel"><header><h2>Your fighter</h2><a href="#hero" class="small">Stats and gear</a></header><div id="arFighter" class="stack-s"></div></section>
+        <section class="panel" id="arBoard"></section>
+        <section class="panel"><header><h2>Arena milestones</h2></header><div id="arMiles" class="stack-xs"></div><p class="note">Looks and bragging rights only. The arena gives no XP or gold, so it can't stand in for work.</p></section>
+      </div>
+      <section class="panel ar-keys">
+        <b class="h3l">Controls</b>
+        <span><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> move</span>
+        <span><kbd>W</kbd> or <kbd>↑</kbd> jump</span>
+        <span><kbd>S</kbd> or <kbd>↓</kbd> dodge roll</span>
+        <span><kbd>Space</kbd> attack</span>
+        <span><kbd>E</kbd> special</span>
+        <span><kbd>Esc</kbd> pause</span>
+        <span class="sp"></span><span class="dim small">On a phone: on-screen buttons, held sideways</span>
+      </section>
+    </div>
+
+    <div id="arenaStage" class="ar-stage" hidden>
+      <canvas id="arenaCanvas" width="1280" height="560"></canvas>
+      <div class="ar-hud-l">
+        <div class="row small"><b>HP</b><span class="sp"></span><span id="arHpText"></span></div>
+        <div class="ar-bar hp"><i id="arHp"></i></div>
+        <div class="row small dim"><span>Whirlwind</span></div>
+        <div class="ar-bar sp"><i id="arSp"></i></div>
+      </div>
+      <div class="ar-hud-c"><b id="arWave"></b><span id="arLeft"></span></div>
+      <div class="ar-hud-r">
+        <div class="ar-chip"><small>Break left</small><b id="arClock" class="gold-t">0:00</b></div>
+        <div class="ar-chip"><small>Combo</small><b id="arCombo">—</b></div>
+        <button class="ar-chip ar-pausebtn" data-arena="pause" aria-label="Pause">❚❚</button>
+      </div>
+      <div class="ar-pad">
+        <button class="ar-btn mv" data-k="left" aria-label="Move left"><span>◀</span><kbd>A</kbd></button>
+        <button class="ar-btn mv" data-k="right" aria-label="Move right"><span>▶</span><kbd>D</kbd></button>
+      </div>
+      <div class="ar-acts">
+        <button class="ar-btn jump" data-k="jump"><span>⤒</span><small>Jump</small><kbd>W</kbd></button>
+        <button class="ar-btn dodge" data-k="dodge" id="arDodgeBtn"><span>↻</span><small>Dodge</small><kbd>S</kbd></button>
+        <button class="ar-btn special" data-k="special" id="arSpBtn"><span>✺</span><small>Special</small><kbd>E</kbd></button>
+        <button class="ar-btn attack" data-k="attack"><span>⚔</span><small>Attack</small><kbd>Space</kbd></button>
+      </div>
+      <div class="ar-overlay" id="arPause" hidden>
+        <b class="h2l">Paused</b><span class="dim small">The break clock is stopped.</span>
+        <div class="row"><button class="btn go" data-arena="resume">Keep fighting</button><button class="btn" data-arena="quit">End the run</button></div>
+      </div>
+      <div class="ar-overlay" id="arRotate" hidden><span class="ar-rot">▯</span><b class="h2l">Turn your phone sideways</b><span class="dim small">The run waits until you do.</span></div>
+    </div>
+
+    <div id="arenaOver" class="ar-over scene-forest" hidden><div class="shade"></div><div class="panel accent ar-over-box" id="arOverBox"></div></div>
   </section>
 
   <!-- HERO -->
@@ -303,6 +381,7 @@
 <script src="badges.js"></script>
 <script src="profile.js"></script>
 <script src="duels.js"></script>
+<script src="arena.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
