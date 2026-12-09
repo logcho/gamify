@@ -606,7 +606,41 @@ function earnProgress(o) {
   p.you = e.week ? '' : e.hours ? `you: ${Math.floor(p.have)}h` : e.streak ? `your best: ${p.have} days` : `you: ${p.have}`;
   return p;
 }
+// Mystery packs (items.js PACKS): pay, then get one thing at random right away.
+function packPool(id) {
+  if (id === 'gearpack') return IT.GEAR.filter(g => !g.from && g.lv <= S.level + 1);
+  return [
+    ...IT.OUTFITS.filter(o => o.price && !o.secret && !o.drop && !o.earn && !S.looks.includes(o.id)).map(o => ({ kind: 'Outfit', id: o.id, name: o.name })),
+    ...IT.DYES.filter(d => d.price && !d.secret && !S.dyes.includes(d.id)).map(d => ({ kind: 'Dye', id: d.id, name: d.name })),
+    ...IT.WALLS.filter(w => w.price && !w.arena && !S.walls.includes(w.id)).map(w => ({ kind: 'Wallpaper', id: w.id, name: w.name })),
+  ];
+}
+function pickWeighted(groups, odds) {   // groups: { name: [items] }; empty groups drop out and the rest share their odds
+  const live = Object.keys(odds).filter(k => groups[k] && groups[k].length), total = live.reduce((a, k) => a + odds[k], 0);
+  let r = Math.random() * total;
+  for (const k of live) { r -= odds[k]; if (r < 0) return groups[k][Math.floor(Math.random() * groups[k].length)]; }
+  return null;
+}
+function openPack(id) {
+  const p = IT.PACKS.find(x => x.id === id); if (!p) return { error: 'Not for sale.' };
+  const pool = packPool(id);
+  if (!pool.length) return { error: id === 'skinpack' ? 'You already own every outfit, dye and wallpaper a pack can hold.' : 'No gear for your level yet.' };
+  if (S.gold < p.price) return { error: `Needs ${fmt(p.price)} banked gold.` };
+  if (id === 'gearpack' && !bagFree()) return { error: 'Your bag is full. Sell something first.' };
+  const by = {}; for (const x of pool) (by[x.rarity || x.kind] = by[x.rarity || x.kind] || []).push(x);
+  const got = pickWeighted(by, p.odds); if (!got) return { error: 'Nothing to find.' };
+  S.gold -= p.price;
+  let res;
+  if (id === 'gearpack') { addToBag(got.id); res = { kind: 'gear', id: got.id, name: got.name, rarity: got.rarity }; }
+  else {
+    if (got.kind === 'Outfit') S.looks.push(got.id); else if (got.kind === 'Dye') S.dyes.push(got.id); else S.walls.push(got.id);
+    res = { kind: got.kind.toLowerCase(), id: got.id, name: got.name, rarity: got.kind };
+  }
+  log(`Opened a <b>${p.name}</b>: found <b>${res.name}</b>${id === 'skinpack' ? ` (${got.kind.toLowerCase()})` : ` (${got.rarity})`}.`);
+  renderHud(); save(); emit(); return { got: res };
+}
 function buy(kind, id) {
+  if (kind === 'pack') return openPack(id);
   if (kind === 'gear' || kind === 'supply') {
     const it = IT.byId[id]; if (!it) return { error: 'Not for sale.' };
     if (kind === 'gear' && !shopStock().some(g => g.id === id)) return { error: "That's not in the shop today." };
@@ -1028,7 +1062,7 @@ window.GAME = {
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave, prestige, xpMult,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
   pouch, collectPouch, setPet, petOf, petUnlocked,
-  shopStock, buy, sell, sellPrice, equip, unequip, merge, mergeInfo, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,
+  shopStock, buy, packPool, sell, sellPrice, equip, unequip, merge, mergeInfo, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,
   bagFree, slotOpen, countInBag, outfitOf, addXp, addToBag, rollDrop, rollLookDrop, log, renderHud, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
 };

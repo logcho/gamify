@@ -416,6 +416,7 @@
     if (S.gold < price) return `<button class="btn sm ghost" disabled title="Needs ${num(price)} banked gold">${num(price)} g</button>`;
     return `<button class="btn sm go" data-buy="${kind}:${id}">Buy · ${num(price)}</button>`;
   };
+  let lastPack = null;   // what the last mystery pack held, shown under the packs
   function renderShop() {
     el('restock').textContent = restockIn(); el('shopGold').textContent = num(S.gold);
     el('shopGear').innerHTML = G.shopStock().map(it => {
@@ -447,8 +448,15 @@
       return `<div class="wallcard ${on ? 'on' : ''}"><div class="wall-prev"><div class="wall-bg ${w.scene}" style="${w.filter ? `filter:${w.filter}` : ''}"></div>${heroSprite(S.outfit, { w: 120, h: 96, size: 1.1, ground: 6, dye: S.dye })}</div>
         <div class="body"><b>${w.name}</b><small class="dim">${w.arena ? 'Arena reward' : w.price ? (have ? 'Owned' : num(w.price) + ' gold') : 'Free'}</small>${btn}</div></div>`;
     }).join('');
-    el('shopSupplies').innerHTML = I.SUPPLIES.map(it => `<div class="card sup">${ibox({ ...it, rarity: 'Common' }, 48)}
-      <div class="stack-xs grow"><span class="nm" style="font-size:13px">${esc(it.name)}</span><span class="ef">${esc(it.effect)}${G.countInBag(it.id) ? ` · have ${G.countInBag(it.id)}` : ''}</span></div>${buyBtn('supply', it.id, it.price)}</div>`).join('');
+    el('shopPacks').innerHTML = I.PACKS.map(p => {
+      const left = G.packPool(p.id).length, odds = Object.entries(p.odds).map(([k, v]) => `${v}% ${k}`).join(' · ');
+      return `<div class="card pack pack-${p.id}">${ibox({ ...p, rarity: p.id === 'skinpack' ? 'Epic' : 'Rare' }, 56)}
+        <div class="stack-xs grow"><b class="nm">${esc(p.name)}</b><span class="ef">${esc(p.effect)}</span><small class="dim">${odds}${p.id === 'skinpack' ? ` · ${left} left to find` : ''}</small></div>
+        ${left ? buyBtn('pack', p.id, p.price) : '<button class="btn sm ghost" disabled>All found</button>'}</div>`;
+    }).join('');
+    if (lastPack) { const g = lastPack;   // the last pack opened stays shown until the next one
+      el('shopPacks').insertAdjacentHTML('beforeend', `<div class="pack-reveal r-${g.kind === 'gear' ? g.rarity : 'Look'}"><span class="dim small">You opened</span><b>${esc(g.name)}</b><small>${g.kind === 'gear' ? `${g.rarity} gear · in your bag` : `${g.kind[0].toUpperCase() + g.kind.slice(1)} · yours now`}</small>
+        ${g.kind === 'gear' ? '<a href="#inventory" class="small">See it in your bag</a>' : g.kind === 'outfit' ? `<a href="#" data-wear="${g.id}" class="small">Wear it now</a>` : g.kind === 'wallpaper' ? `<a href="#" data-wall="${g.id}" class="small">Use it on your profile</a>` : '<a href="#inventory" class="small">Pick it in your inventory</a>'}</div>`); }
     el('shopEquipped').innerHTML = I.SLOTS.filter(sl => G.slotOpen(sl.id)).map(sl => {
       const it = worn(sl.id);
       return `<div class="eqrow">${ibox(it, 44)}<div class="stack-xs"><span>${sl.name}</span><b class="${it ? '' : 'dim'}">${it ? esc(it.name) : 'Empty'}</b>${it ? `<small>${I.effect(it)}</small>` : ''}</div></div>`;
@@ -461,6 +469,7 @@
     const b = e.target.closest('[data-buy]'); if (!b) return;
     const [kind, id] = b.dataset.buy.split(':');
     const r = G.buy(kind, id), m = el('shopMsg');
+    if (kind === 'pack') { m.className = 'msg ' + (r.error ? 'err' : 'ok'); m.innerHTML = r.error || ''; if (r.got) { lastPack = r.got; toast(`The pack held <b>${esc(r.got.name)}</b>!`, 3600); renderShop(); } return; }
     const name = kind === 'outfit' ? G.outfitOf(id).name : kind === 'dye' ? I.DYES.find(d => d.id === id).name : kind === 'wall' ? I.wallOf(id).name : I.byId[id].name;
     m.className = 'msg ' + (r.error ? 'err' : 'ok');
     m.innerHTML = r.error || (kind === 'outfit' ? `<b>${name}</b> is yours. <a href="#" data-wear="${id}">Wear it now</a>` : kind === 'dye' ? `<b>${name}</b> dye is yours. Pick it in your <a href="#inventory">inventory</a>.` : kind === 'wall' ? `<b>${name}</b> is yours. <a href="#" data-wall="${id}">Show it on your profile</a>` : `Bought <b>${esc(name)}</b>. It's in your <a href="#inventory">bag</a>.`);

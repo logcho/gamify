@@ -47,6 +47,12 @@ window.ITEMS = (() => {
     { id: 'medal', name: 'Hero\'s Medal', slot: 'charm', rarity: 'Epic', lv: 12, price: 12000, dmg: 5, crit: 0.05, icon: 'Ac_Medal02', note: 'Awarded for hours nobody saw.' },
   ];
 
+  // Mystery packs: bought with gold in the shop and opened at once (game.js openPack). They replaced supplies in the shop;
+  // supplies already in a bag still work.
+  const PACKS = [
+    { id: 'gearpack', name: 'Gear Pack', price: 2500, icon: 'I_Chest02', effect: 'A random piece of gear for your level', odds: { Common: 60, Rare: 32, Epic: 8 } },
+    { id: 'skinpack', name: 'Skin Pack', price: 4000, icon: 'I_Chest01', effect: "An outfit, dye or wallpaper you don't have yet", odds: { Outfit: 20, Dye: 40, Wallpaper: 40 } },
+  ];
   const SUPPLIES = [
     { id: 'healing', name: 'Healing Draught', price: 120, icon: 'P_Red01', effect: 'Full heal, once', note: 'Drink it to heal to full right away.' },
     { id: 'secondwind', name: 'Scroll of Second Wind', price: 450, icon: 'I_Scroll', effect: 'Saves you from one defeat', note: 'Used by itself the moment you would fall: you stay up at full health and keep your unbanked gold.' },
@@ -180,5 +186,5 @@ window.ITEMS = (() => {
   function perkText(o) { return perkParts(o).map(x => x[1]).join(' · '); }
   // The same, as HTML with the weakness marked (class "debuff").
   function perkHtml(o) { return perkParts(o).map(([v, t]) => v < 0 ? `<span class="debuff">${t}</span>` : t).join(' · '); }
-  return { MAX_UP, upgraded, perkText, perkHtml, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, PETS, PET_RATE, byId, icon, effect, BAG_SIZE: 30 };
+  return { PACKS, MAX_UP, upgraded, perkText, perkHtml, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, PETS, PET_RATE, byId, icon, effect, BAG_SIZE: 30 };
 })();
