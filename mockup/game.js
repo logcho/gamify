@@ -421,6 +421,7 @@ function startStudy(label = '') {
   if (/\bmeow\b/i.test(S.session.label)) setTimeout(() => findSecret('meowknight'), 1200);
   if (/\b(witch|potions?)\b/i.test(S.session.label)) setTimeout(() => findSecret('bluewitch'), 1200);
   if (/\bmoon\b/i.test(S.session.label)) setTimeout(() => findSecret('moon'), 1200);
+  if (/\b(necro(mancer)?s?|hex)\b/i.test(S.session.label)) setTimeout(() => findSecret('necromancer'), 1200);
   if (/\b(slimes?|goo)\b/i.test(S.session.label)) setTimeout(() => findSecret('goo'), 1200);
   if (/\bpenguins?\b/i.test(S.session.label)) setTimeout(() => findSecret('penguin'), 1200);
   if (/\bdonuts?\b/i.test(S.session.label)) setTimeout(() => findSecret('donut'), 1200);

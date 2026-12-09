@@ -88,6 +88,9 @@ window.ITEMS = (() => {
       anims: { idle: ['Idle', 6], attack1: ['Attack1', 4], attack3: ['Attack2', 10], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 6] } },
     { id: 'bluewitch', cx: 87, name: 'Blue Witch', how: 'A secret: start a work session called "potion" or "witch"', secret: true, perk: { dmgPct: 0.08, crit: 0.05 }, dir: 'skins/blue-witch', fw: 174, fh: 50, foot: 48, scale: 4.2, big: 0.55,
       anims: { idle: ['Idle', 6], attack1: ['Attack1', 9], attack3: ['Attack2', 5], take_hit: ['TakeHit', 3], run: ['Run', 8], death: ['Death', 12] } },
+    // Necromancer by CreativeKind (free for commercial use, not to be redistributed on its own): creativekind.itch.io/necromancer-free
+    { id: 'necromancer', cx: 80, name: 'Necromancer', how: 'A secret: start a work session called "necro" or "hex"', secret: true, perk: { dmgPct: 0.06, crit: 0.06 }, dir: 'skins/necromancer', fw: 160, fh: 128, foot: 114, scale: 3.8, big: 0.85,
+      anims: { idle: ['Idle', 8], attack1: ['Attack1', 13], attack3: ['Attack2', 13], take_hit: ['TakeHit', 5], run: ['Run', 8], death: ['Death', 9] } },
     { id: 'rat', cx: 35, name: 'Sewer Rat', how: 'Dropped by Goblins, rarely', drop: 'goblin', perk: { gold: 0.25, hpPct: -0.1 }, dir: 'skins/monster-rat', fw: 70, fh: 70, foot: 45, scale: 5.6, big: 0.55,
       anims: { idle: ['idle', 10], attack1: ['attack_bite', 12], attack3: ['attack_bite', 12], take_hit: ['hurt', 3], run: ['run', 8], death: ['rat-death', 6] } },
     { id: 'bat', cx: 47, name: 'Night Bat', how: 'Dropped by Flying Eyes, rarely', drop: 'flying_eye', perk: { spd: 0.18, dmgPct: -0.08 }, dir: 'skins/monster-bat', fw: 87, fh: 87, foot: 78, scale: 2.9, big: 1.2,

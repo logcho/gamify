@@ -17,6 +17,7 @@
 | Outfit: Warlock (`assets/skins/evil-wizard-2`) – Evil Wizard 2 | Luiz Melo | CC0 | https://luizmelo.itch.io/evil-wizard-2 |
 | Outfit: Archmage (`assets/skins/wizard`) – Wizard Pack | Luiz Melo | CC0 | https://luizmelo.itch.io/wizard-pack |
 | Secret outfit: Blue Witch (`assets/skins/blue-witch`, frames re-laid side by side) – Witches Pack | 9E0 | Free; commercial use allowed, no reselling the assets | https://9e0.itch.io/witches-pack |
+| Secret outfit: Necromancer (`assets/skins/necromancer`, rows cut into strips) – Necromancer (Free) | CreativeKind | Free; commercial use and changes allowed, no redistributing or reselling the asset | https://creativekind.itch.io/necromancer-free |
 | Secret outfit: Meow Knight (`assets/skins/meow-knight`, frames re-laid side by side) – Cute Legends: Cat Heroes | 9E0 | Free; commercial use allowed, no redistributing the pack | https://9e0.itch.io/cute-legends-cat-heroes |
 | Outfit: Hero Knight (`assets/skins/hero-knight`) – Hero Knight | Luiz Melo | CC0 | https://luizmelo.itch.io/hero-knight |
 | Outfit: Ronin (`assets/skins/martial-hero`) – Martial Hero | Luiz Melo | CC0 | https://luizmelo.itch.io/martial-hero |
