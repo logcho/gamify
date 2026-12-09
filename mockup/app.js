@@ -221,9 +221,23 @@
       if (from === 'bag') rows += `<div><span>${cur ? 'Replaces' : 'Slot'}</span><span>${cur ? `${esc(cur.name)} (${I.effect(cur)})` : slotName(slot) + ' (empty)'}</span></div>`;
       rows += `<div><span>Needs</span><span class="${S.level < it.lv ? 'bad' : ''}">Level ${it.lv}</span></div>`;
     } else rows = `<div><span>Effect</span><b class="good">${esc(it.effect)}</b></div><div><span>You have</span><span>${G.countInBag(it.id)}</span></div>`;
+    // Gear: say what it replaces. With both charm slots full, pick which charm goes. Worn gear lists what in the bag could replace it.
+    let equipBtns = '', swaps = '';
+    if (isGear && from === 'bag') {
+      const lock = S.level < it.lv ? 'disabled' : '';
+      const slots = it.slot === 'charm' && G.slotOpen('charm2') && S.gear.charm && S.gear.charm2 ? ['charm', 'charm2'] : [null];
+      equipBtns = slots.map(sl => {
+        const at = sl || (it.slot === 'charm' && S.gear.charm && G.slotOpen('charm2') && !S.gear.charm2 ? 'charm2' : it.slot), cur = S.gear[at] && I.byId[S.gear[at]];
+        return `<button class="btn go big" data-inv="equip" ${sl ? `data-slot="${sl}"` : ''} ${lock}>${cur ? `Replace ${esc(cur.name)}` : 'Equip'}</button>`;
+      }).join('');
+    }
+    if (isGear && from === 'slot') {
+      const fits = S.bag.map((b, i) => [I.byId[b.id], i]).filter(([x]) => x && x.kind === 'gear' && (x.slot === selected.slot || (x.slot === 'charm' && selected.slot === 'charm2')));
+      if (fits.length) swaps = `<div class="stack-xs"><span class="kicker">Replace with</span>${fits.map(([x, i]) => `<div class="row" style="gap:10px">${ibox(x, 36)}<div class="stack-xs grow"><span class="small" style="font-weight:600">${esc(x.name)}</span><span class="small good">${I.effect(x)}</span></div><button class="btn sm go" data-inv="swapin" data-i="${i}" ${S.level < x.lv ? `disabled title="Needs level ${x.lv}"` : ''}>${S.level < x.lv ? `Lv ${x.lv}` : 'Swap in'}</button></div>`).join('')}</div>`;
+    }
     const actions = from === 'slot'
-      ? `<button class="btn big" data-inv="unequip">Take off</button>`
-      : isGear ? `<button class="btn go big" data-inv="equip" ${S.level < it.lv ? 'disabled' : ''}>Equip</button>`
+      ? `<button class="btn big" data-inv="unequip">Take off</button>${swaps}`
+      : isGear ? equipBtns
                : it.id === 'secondwind' ? '' : `<button class="btn go big" data-inv="use">${it.id === 'chest' ? 'Open it' : 'Use'}</button>`;
     box.innerHTML = `<span class="kicker">Selected</span>
       <div class="row" style="gap:12px">${ibox(it, 64)}<div class="stack-xs"><span style="font:700 17px var(--font)">${esc(it.name)}</span><span class="small ${isGear ? 'c-' + it.rarity : 'dim'}" style="font-weight:600">${isGear ? `${it.rarity} · ${slotName(it.slot)}` : 'Supply'}</span></div></div>
@@ -248,7 +262,8 @@
     const a = e.target.closest('[data-inv]'); if (!a) return;
     const it = selected && (selected.i != null ? I.byId[(S.bag[selected.i] || {}).id] : I.byId[S.gear[selected.slot]]);
     switch (a.dataset.inv) {
-      case 'equip': { const r = G.equip(selected.i); if (!r.error) { const slot = Object.keys(S.gear).find(k => S.gear[k] === it.id); selected = { slot }; } invResult(r); break; }
+      case 'equip': { const r = G.equip(selected.i, a.dataset.slot); if (!r.error) { const slot = a.dataset.slot || Object.keys(S.gear).find(k => S.gear[k] === it.id); selected = { slot }; } invResult(r); break; }
+      case 'swapin': { const r = G.equip(+a.dataset.i, selected.slot); invResult(r); break; }
       case 'unequip': { const r = G.unequip(selected.slot); if (!r.error) selected = { i: S.bag.length - 1 }; invResult(r); break; }
       case 'use': { const r = G.useItem(selected.i); if (r.got) { selected = { i: S.bag.findIndex(b => b.id === r.got && b.fresh) }; toast(`The chest held <b>${I.byId[r.got].name}</b>!`, 3600); } else if (!S.bag[selected.i] || S.bag[selected.i].id !== it.id) selected = null; invResult(r, r.error || r.got ? '' : `Used ${it.name}.`); break; }
       case 'sell': {
@@ -349,9 +364,9 @@
 
   // ---------- shop ----------
   function restockIn() {
-    const next = new Date(G.mondayKey() + 'T00:00'); next.setDate(next.getDate() + 7);
-    const h = Math.max(0, Math.floor((next - Date.now()) / 3600e3)), d = Math.floor(h / 24);
-    return d ? `${d} day${d === 1 ? '' : 's'} ${h % 24} hour${h % 24 === 1 ? '' : 's'}` : `${h} hour${h === 1 ? '' : 's'}`;
+    const next = new Date(G.dayKey() + 'T00:00'); next.setDate(next.getDate() + 1);
+    const m = Math.max(1, Math.ceil((next - Date.now()) / 60e3)), h = Math.floor(m / 60);
+    return h ? `${h} hour${h === 1 ? '' : 's'} ${m % 60} min` : `${m} min`;
   }
   const buyBtn = (kind, id, price, extra = {}) => {
     if (extra.locked) return `<button class="btn sm ghost" disabled>${extra.locked}</button>`;

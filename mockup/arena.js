@@ -97,10 +97,11 @@ window.ARENA = (() => {
   // ---------- the run ----------
   let cv, ctx, run = null, raf = 0, last = 0, keys = {}, pressed = {};
   const RULE = { heroSpeed: 330, jumpV: 760, gravity: 2100, dodgeTime: 0.32, dodgeSpeed: 720, dodgeCd: 0.8, invulnHit: 0.6,
-    reach: 140, specialPerHit: 0.06, specialPerKill: 0.1, whirlRange: 270, whirlMult: 3,
+    reach: 160, specialPerHit: 0.06, specialPerKill: 0.1, whirlRange: 270, whirlMult: 3,
     swing: 0.44, minSwing: 0.2,             // seconds per swing at 1.0× attack speed, and the fastest allowed
     hpGrowth: 0.2, dmgGrowth: 0.15, baseDmg: 15,
-    flyReach: 70 };                         // how close in height the hero must be to hit a flyer   // monsters per wave; the hero heals only after a boss
+    flyReach: 85,                           // how close in height the hero must be to hit a flyer
+    contact: 55, contactDmg: 0.45, contactPush: 260 };   // touching a monster hurts: distance, share of its hit, knockback
   // What a kill pays. Gold follows the main game's curve (square root, so prices stay meaningful); XP is small
   // next to working (10 XP a minute), so the arena helps but never replaces it.
   const killGold = (n, boss) => Math.max(1, Math.round((boss ? 10 + 3 * n : Math.ceil(Math.sqrt(n) / 2)) * G.goldMult()));
@@ -111,7 +112,7 @@ window.ARENA = (() => {
     const hp = G.maxHp();
     return {
       wave: 0, toSpawn: 0, spawnT: 0, gap: 1.5, banner: '', bannerT: 0, mons: [], floaters: [], parts: [],
-      hero: { x: W * 0.4, y: 0, vy: 0, face: 1, hp, maxHp: hp, anim: 'idle', t: 0, atk: null, combo: 0, comboT: 0, inv: 0, dodge: 0, dodgeCd: 0, hurt: 0, special: 0, whirl: 0, dead: 0 },
+      hero: { x: W * 0.4, y: 0, vy: 0, face: 1, hp, maxHp: hp, anim: 'idle', t: 0, atk: null, combo: 0, comboT: 0, inv: 0, dodge: 0, dodgeCd: 0, hurt: 0, special: 0, whirl: 0, dead: 0, knock: 0 },
       carry: { gold: 0, xp: 0, loot: [] }, got: { gold: 0, xp: 0, items: [], sold: 0, looks: [], levels: 0 }, lost: null,
       kills: 0, bosses: 0, combo: 0, bestCombo: 0, used: 0, paused: false, over: null, shake: 0, time: 0, zone: 0, worstHit: null,
     };
@@ -179,11 +180,24 @@ window.ARENA = (() => {
     } else if ((!mo.m.boss || crit) && mo.poise <= 0 && mo.state !== 'attack') { mo.state = 'hurt'; mo.t = 0; mo.poise = 2; }   // flinches now and then, never out of a swing it has started
   }
   function hurtHero(dmg, mo) {
-    const h = run.hero; if (h.inv > 0 || h.dead || h.whirl > 0) return;
+    const h = run.hero; if (h.inv > 0 || h.dead || h.whirl > 0) return false;
     h.hp -= dmg; h.inv = RULE.invulnHit; h.hurt = 0.3; h.atk = null; run.combo = 0; run.shake = 6;
     float(h.x, GROUND - 170 - h.y, `−${dmg}`, '#ff9b94', 20);
     if (!run.worstHit || dmg > run.worstHit.dmg) run.worstHit = { dmg, kind: mo.kind, wave: run.wave };
     if (h.hp <= 0) { h.hp = 0; h.dead = 0.001; h.t = 0; }
+    return true;
+  }
+  // Walking into a monster (or one walking into you) hurts and bumps you back. A dodge roll passes through safely.
+  function contactHits() {
+    const h = run.hero; if (h.dead || h.inv > 0 || h.whirl > 0 || h.dodge > 0) return;
+    for (const mo of alive()) {
+      if (mo.state === 'hurt') continue;
+      const dx = h.x - mo.x, reach = RULE.contact + (mo.m.boss ? 30 : 0);
+      const level = mo.m.hover ? Math.abs(h.y - mo.lift) < 60 : h.y < 70;
+      if (Math.abs(dx) < reach && level && hurtHero(Math.max(1, Math.round(mo.dmg * RULE.contactDmg)), mo)) {
+        h.knock = (Math.sign(dx) || -mo.face) * RULE.contactPush; break;
+      }
+    }
   }
 
   function heroAttack() {
@@ -233,6 +247,7 @@ window.ARENA = (() => {
       if (h.dodge > 0) { h.dodge -= dt; vx = h.face * RULE.dodgeSpeed; }
       else if (!h.atk && h.hurt <= 0) { if (keys.left) vx -= RULE.heroSpeed; if (keys.right) vx += RULE.heroSpeed; if (vx) h.face = Math.sign(vx); }
       else if (h.atk && (keys.left || keys.right)) vx = (keys.left ? -1 : 1) * RULE.heroSpeed * 0.25;   // a little drift while swinging
+      if (h.knock) { vx += h.knock; h.knock *= Math.pow(0.004, dt); if (Math.abs(h.knock) < 10) h.knock = 0; }
       h.x = Math.max(50, Math.min(W - 50, h.x + vx * dt));
       if (h.y > 0 || h.vy > 0) { h.vy -= RULE.gravity * dt; h.y = Math.max(0, h.y + h.vy * dt); if (h.y === 0) h.vy = 0; }
       if (h.atk) {
@@ -241,7 +256,7 @@ window.ARENA = (() => {
           a.hit = true;
           for (const mo of alive()) {
             const dx = (mo.x - h.x) * h.face, high = mo.m.hover ? Math.abs(h.y - mo.lift) < RULE.flyReach : h.y < 110;
-            if (dx > -30 && dx < RULE.reach + (mo.m.boss ? 40 : 0) && high) {
+            if (dx > -45 && dx < RULE.reach + (mo.m.boss ? 40 : 0) && high) {
               const crit = Math.random() < G.crit();
               hurtMon(mo, Math.round(G.power() * (a.anim === 'attack3' ? 1.2 : 1) * (crit ? 2 : 1)), crit, h.face);
             }
@@ -280,6 +295,7 @@ window.ARENA = (() => {
       else if (mo.cd <= 0 && !h.dead) { mo.state = 'attack'; mo.t = 0; mo.hit = false; }
       else mo.state = 'wait';
     }
+    contactHits();
     // keep monsters from standing inside each other
     const live = alive().sort((a, b) => a.x - b.x);
     for (let i = 1; i < live.length; i++) { const a = live[i - 1], b = live[i]; if (!!a.m.hover !== !!b.m.hover) continue; const gap = b.x - a.x; if (gap < 55) { a.x -= (55 - gap) / 2; b.x += (55 - gap) / 2; } }

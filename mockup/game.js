@@ -549,10 +549,11 @@ function grantRandomGear() {
   const it = pool[Math.floor(Math.random() * pool.length)];
   return it && addToBag(it.id) ? it.id : null;
 }
-// The Monday this week, local time. Gear in the shop changes when it does.
+// The Monday this week, local time. Group boards reset when it changes.
 function mondayKey(d = new Date()) { const x = new Date(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return dayKey(x); }
+// Gear in the shop changes every day at local midnight: the day seeds the shuffle, so it's the same all day.
 function shopStock() {
-  let seed = [...mondayKey()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  let seed = [...dayKey()].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
   const pool = IT.GEAR.filter(g => !g.from);
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
@@ -585,7 +586,7 @@ function earnProgress(o) {
 function buy(kind, id) {
   if (kind === 'gear' || kind === 'supply') {
     const it = IT.byId[id]; if (!it) return { error: 'Not for sale.' };
-    if (kind === 'gear' && !shopStock().some(g => g.id === id)) return { error: "That's not in the shop this week." };
+    if (kind === 'gear' && !shopStock().some(g => g.id === id)) return { error: "That's not in the shop today." };
     if (it.lv && S.level < it.lv) return { error: `Needs level ${it.lv}.` };
     if (S.gold < it.price) return { error: `Needs ${fmt(it.price)} banked gold.` };
     if (!addToBag(id)) return { error: 'Your bag is full. Sell something first.' };
