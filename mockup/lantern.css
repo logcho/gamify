@@ -587,3 +587,15 @@ kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; 
 @media (max-width: 760px) { .ar-intro { padding: 24px 20px; } .ar-intro h1 { font-size: 34px; } .ar-lobby-hero { opacity: .35; } .ar-hud-l { width: 170px; } .ar-hud-c b { font-size: 24px; } .ar-chip b { font-size: 16px; } .ar-sum { grid-template-columns: repeat(2, 1fr); } }
 .bad-t { color: #ff9b94; }
 .ar-sum.ar-loot { grid-template-columns: repeat(3, 1fr); }
+/* gear merging (app.js renderDetail) */
+.ibox { position: relative; }
+.ibox .upb { position: absolute; right: 2px; bottom: 0; font-size: 11px; font-weight: 800; color: var(--gold); text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.cell .ct.up { color: var(--gold); }
+.cell.can-merge { box-shadow: 0 0 0 2px rgba(126,224,143,.55); }
+.cell.sel.can-merge { box-shadow: 0 0 0 3px var(--gold); }
+.cell .new.mrg { color: #7ee08f; }
+.merge { background: #1a1d14; border: 1px solid #3f5a34; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.merge.done { gap: 2px; }
+.merge-eq { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.merge-btn { background: #7ee08f; color: #0f1a10; border-color: #7ee08f; font-weight: 700; }
+.btn.merge-btn:disabled { opacity: .5; }

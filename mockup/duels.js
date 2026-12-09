@@ -25,7 +25,7 @@
   // Your score on today's duels moves as you study, without waiting for the next sync.
   const myLive = d => d.day === G.dayKey() && d.state === 'active' ? Math.max(d.my_seconds, Math.round((S.days[d.day] || 0) - d.my_base)) : d.my_seconds;
   const stakeText = (gold, item) => [gold ? `${num(gold)} gold` : '', itemName(item)].filter(Boolean).join(' + ') || 'bragging rights';
-  const bagGear = () => S.bag.filter(b => I.byId[b.id] && I.byId[b.id].kind === 'gear').map(b => I.byId[b.id]);
+  const bagGear = () => S.bag.filter(b => I.byId[b.id] && I.byId[b.id].kind === 'gear' && !b.up).map(b => I.byId[b.id]);   // merged gear can't be staked: stakes travel by id and would lose the +level
 
   async function load() {
     const lb = L(); if (!signedIn() || loading) return;

@@ -156,6 +156,14 @@ window.ITEMS = (() => {
   for (const s of SUPPLIES) byId[s.id] = { ...s, kind: 'supply' };
   const icon = name => `assets/items/${name}.png`;
   // A short description of a piece of gear's stats, e.g. "+6 damage · +4% crit".
+  // Merged gear (game.js merge): two of the same piece at the same level make one a level higher, up to +5.
+  // Each level adds a third of the base stats. upgraded() is the piece as it works at level `up`.
+  const MAX_UP = 5, UP_STEP = 1 / 3;
+  function upgraded(it, up) {
+    up = up | 0; if (!it || it.kind !== 'gear' || !up) return it;
+    const m = 1 + UP_STEP * up, r = (v, d) => v ? Math.round(v * m * d) / d : v;
+    return { ...it, up, name: `${it.name} +${up}`, dmg: r(it.dmg, 1), hp: r(it.hp, 1), spd: r(it.spd, 100), crit: r(it.crit, 100), gold: r(it.gold, 100) };
+  }
   function effect(it) {
     if (!it) return '';
     if (it.kind === 'supply') return it.effect;
@@ -172,5 +180,5 @@ window.ITEMS = (() => {
   function perkText(o) { return perkParts(o).map(x => x[1]).join(' · '); }
   // The same, as HTML with the weakness marked (class "debuff").
   function perkHtml(o) { return perkParts(o).map(([v, t]) => v < 0 ? `<span class="debuff">${t}</span>` : t).join(' · '); }
-  return { perkText, perkHtml, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, PETS, PET_RATE, byId, icon, effect, BAG_SIZE: 30 };
+  return { MAX_UP, upgraded, perkText, perkHtml, SLOTS, RARITY, GEAR, SUPPLIES, OUTFITS, DYES, WALLS, wallOf, PETS, PET_RATE, byId, icon, effect, BAG_SIZE: 30 };
 })();

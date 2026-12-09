@@ -11,8 +11,11 @@
   const slotName = id => (I.SLOTS.find(s => s.id === id) || {}).name || id;
   const heroName = () => (window.LEADERBOARD && LEADERBOARD.auth && LEADERBOARD.auth.name) || 'Adventurer';
   const ibox = (it, size = 56, extra = '') => it
-    ? `<span class="ibox r-${it.rarity || 'Common'} ${extra}" style="--s:${size}px"><img src="${I.icon(it.icon)}" alt=""></span>`
+    ? `<span class="ibox r-${it.rarity || 'Common'} ${extra}" style="--s:${size}px"><img src="${I.icon(it.icon)}" alt="">${it.up ? `<b class="upb">+${it.up}</b>` : ''}</span>`
     : `<span class="ibox empty ${extra}" style="--s:${size}px"></span>`;
+  // Gear as it works now: worn pieces and bag pieces carry their merge level (items.js upgraded).
+  const worn = sl => S.gear[sl] ? I.upgraded(I.byId[S.gear[sl]], (S.gearUp || {})[sl]) : null;
+  const bagIt = b => b && I.upgraded(I.byId[b.id], b.up);
   const toast = (html, ms = 2600) => { const t = el('toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); };
   const STAT_NOW = { str: v => v ? `+${v * 3} damage` : 'Nothing yet', vit: v => v ? `+${v * 20} HP` : 'Nothing yet', agi: v => v ? `+${v * 5}% speed` : 'Nothing yet', luk: v => v ? `+${v * 2}% crit, +${v * 5}% gold` : 'Nothing yet' };
   const STAT_EFFECT = { str: '+3 damage per point', vit: '+20 max HP per point', agi: '+5% attack speed per point', luk: '+2% crit and +5% gold per point' };
@@ -142,7 +145,7 @@
     el('respecText').textContent = spent ? `Changed your mind? Get all ${spent} points back.` : 'Points you spend can be reset later for gold.';
     el('respecBtn').textContent = `Reset points · ${num(G.respecCost())} gold`; el('respecBtn').disabled = !spent;
     el('heroGear').innerHTML = I.SLOTS.map(sl => {
-      const it = I.byId[S.gear[sl.id]], open = G.slotOpen(sl.id);
+      const it = worn(sl.id), open = G.slotOpen(sl.id);
       return `<button class="gslot ${it ? '' : 'empty'}" data-goslot="${sl.id}"><span class="sl">${sl.name}</span>${ibox(it, 52)}
         <span class="nm">${it ? esc(it.name) : open ? 'Empty' : `Opens at level ${sl.lv}`}</span><span class="ef">${it ? I.effect(it) : ''}</span></button>`;
     }).join('');
@@ -171,7 +174,7 @@
     } else el('invCompanion').innerHTML = `<span class="ibox empty" style="--s:60px"></span><span class="stack-xs grow"><span class="sl">Companion</span><small class="dim">None yet. A pet earns gold every hour, even while you're away.</small></span><a href="#pets" class="small">Find one</a>`;
     const dye = I.DYES.find(d => d.id === S.dye);
     el('invEquipped').innerHTML = I.SLOTS.map(sl => {
-      const it = I.byId[S.gear[sl.id]], open = G.slotOpen(sl.id), sel = selected && selected.slot === sl.id;
+      const it = worn(sl.id), open = G.slotOpen(sl.id), sel = selected && selected.slot === sl.id;
       return `<button class="eq ${sel ? 'sel' : ''}" data-eq="${sl.id}">${ibox(it, 60)}<span class="sl">${sl.name}</span>
         <span class="nm ${it ? '' : 'dim'}">${it ? esc(it.name) : open ? 'Empty' : `Level ${sl.lv}`}</span></button>`;
     }).join('') + `<a class="eq" href="#inventory" data-scrollto="wardrobe"><span class="ibox r-Look" style="--s:60px"><img src="assets/items/Ac_Medal01.png" alt=""></span><span class="sl">Outfit</span><span class="nm">${esc(G.outfitOf(S.outfit).name)}</span></a>
@@ -185,9 +188,9 @@
     document.querySelectorAll('#bagTabs button').forEach(x => x.classList.toggle('on', x.dataset.bag === bagTab));
     el('bag').innerHTML = Array.from({ length: I.BAG_SIZE }, (_, i) => {
       const b = S.bag[i]; if (!b) return '<span class="cell empty"></span>';
-      const it = I.byId[b.id], hide = bagTab !== 'all' && it.kind !== bagTab;
-      return `<button class="cell r-${it.rarity || 'Common'} ${selected && selected.i === i ? 'sel' : ''} ${hide ? 'dim-out' : ''}" data-cell="${i}" title="${esc(it.name)}">
-        <img src="${I.icon(it.icon)}" alt="${esc(it.name)}">${b.n > 1 ? `<span class="ct">${b.n}</span>` : ''}${b.fresh ? '<span class="new">NEW</span>' : ''}</button>`;
+      const it = bagIt(b), hide = bagTab !== 'all' && it.kind !== bagTab, mi = it.kind === 'gear' && G.mergeInfo(i);
+      return `<button class="cell r-${it.rarity || 'Common'} ${selected && selected.i === i ? 'sel' : ''} ${hide ? 'dim-out' : ''} ${mi && mi.can ? 'can-merge' : ''}" data-cell="${i}" title="${esc(it.name)}${mi && mi.can ? ' · can merge' : ''}">
+        <img src="${I.icon(it.icon)}" alt="${esc(it.name)}">${b.n > 1 ? `<span class="ct">${b.n}</span>` : ''}${b.up ? `<span class="ct up">+${b.up}</span>` : ''}${b.fresh ? '<span class="new">NEW</span>' : mi && mi.can ? '<span class="new mrg">MERGE</span>' : ''}</button>`;
     }).join('');
     el('wardrobe').innerHTML = I.OUTFITS.filter(o => !o.secret || S.looks.includes(o.id)).map(o => {
       const have = S.looks.includes(o.id), can = G.lookUnlocked(o), on = S.outfit === o.id;
@@ -203,8 +206,8 @@
   function renderDetail() {
     const box = el('invDetail');
     let it = null, from = null;
-    if (selected && selected.i != null && S.bag[selected.i]) { it = I.byId[S.bag[selected.i].id]; from = 'bag'; }
-    else if (selected && selected.slot && S.gear[selected.slot]) { it = I.byId[S.gear[selected.slot]]; from = 'slot'; }
+    if (selected && selected.i != null && S.bag[selected.i]) { it = bagIt(S.bag[selected.i]); from = 'bag'; }
+    else if (selected && selected.slot && S.gear[selected.slot]) { it = worn(selected.slot); from = 'slot'; }
     if (!it) {
       box.innerHTML = `<span class="kicker">Selected</span><span class="dim small" style="line-height:1.5">${selected && selected.slot ? `Nothing in your ${slotName(selected.slot).toLowerCase()} slot. Pick something from your bag, or find gear in the <a href="#shop">shop</a>.` : 'Pick something in your bag or an equipped slot to see what it does.'}</span>
         <span class="note">Selling gives back a third of the shop price. Outfits and dyes can't be sold.</span>`;
@@ -214,7 +217,7 @@
     let rows = '';
     if (isGear) {
       const slot = from === 'slot' ? selected.slot : (it.slot === 'charm' && S.gear.charm && G.slotOpen('charm2') && !S.gear.charm2 ? 'charm2' : it.slot);
-      const cur = from === 'bag' ? I.byId[S.gear[slot]] : null;
+      const cur = from === 'bag' ? worn(slot) : null;
       const stat = it.dmg ? ['Damage', 'dmg', G.power()] : it.hp ? ['Max HP', 'hp', G.maxHp()] : null;
       if (from === 'bag' && stat) { const after = stat[2] - (cur ? cur[stat[1]] || 0 : 0) + it[stat[1]]; rows += `<div><span>${stat[0]}</span><b class="${after >= stat[2] ? 'good' : 'bad'}">${stat[2]} → ${after}</b></div>`; }
       else rows += `<div><span>Gives</span><b class="good">${I.effect(it)}</b></div>`;
@@ -227,13 +230,31 @@
       const lock = S.level < it.lv ? 'disabled' : '';
       const slots = it.slot === 'charm' && G.slotOpen('charm2') && S.gear.charm && S.gear.charm2 ? ['charm', 'charm2'] : [null];
       equipBtns = slots.map(sl => {
-        const at = sl || (it.slot === 'charm' && S.gear.charm && G.slotOpen('charm2') && !S.gear.charm2 ? 'charm2' : it.slot), cur = S.gear[at] && I.byId[S.gear[at]];
+        const at = sl || (it.slot === 'charm' && S.gear.charm && G.slotOpen('charm2') && !S.gear.charm2 ? 'charm2' : it.slot), cur = worn(at);
         return `<button class="btn go big" data-inv="equip" ${sl ? `data-slot="${sl}"` : ''} ${lock}>${cur ? `Replace ${esc(cur.name)}` : 'Equip'}</button>`;
       }).join('');
     }
     if (isGear && from === 'slot') {
-      const fits = S.bag.map((b, i) => [I.byId[b.id], i]).filter(([x]) => x && x.kind === 'gear' && (x.slot === selected.slot || (x.slot === 'charm' && selected.slot === 'charm2')));
+      const fits = S.bag.map((b, i) => [bagIt(b), i]).filter(([x]) => x && x.kind === 'gear' && (x.slot === selected.slot || (x.slot === 'charm' && selected.slot === 'charm2')));
       if (fits.length) swaps = `<div class="stack-xs"><span class="kicker">Replace with</span>${fits.map(([x, i]) => `<div class="row" style="gap:10px">${ibox(x, 36)}<div class="stack-xs grow"><span class="small" style="font-weight:600">${esc(x.name)}</span><span class="small good">${I.effect(x)}</span></div><button class="btn sm go" data-inv="swapin" data-i="${i}" ${S.level < x.lv ? `disabled title="Needs level ${x.lv}"` : ''}>${S.level < x.lv ? `Lv ${x.lv}` : 'Swap in'}</button></div>`).join('')}</div>`;
+    }
+    // Merging: two of the same piece at the same level make one a level higher.
+    let mergeHtml = '';
+    if (isGear && from === 'bag') {
+      const m = G.mergeInfo(selected.i), base = I.byId[it.id];
+      if (m && m.max) mergeHtml = `<div class="merge done"><b>Fully merged</b><span class="dim small">+${I.MAX_UP} is as strong as it gets.</span></div>`;
+      else if (m && m.can) {
+        const nx = I.upgraded(base, m.next), poor = S.gold < m.fee;
+        mergeHtml = `<div class="merge"><div class="row"><b class="good">Merge</b><span class="sp"></span><span class="dim small">2 of the same → 1 stronger</span></div>
+          <div class="merge-eq">${ibox(it, 44)}<b class="dim">+</b>${ibox(m.slot ? worn(m.slot) : bagIt(S.bag[m.j]), 44)}<b class="good">→</b>${ibox(nx, 50)}</div>
+          <div class="kv"><div><span>Now</span><b>${I.effect(it)}</b></div><div><span>After</span><b class="good">${I.effect(nx)}</b></div><div><span>Fee</span><span class="${poor ? 'bad' : 'gold-t'}">${num(m.fee)} gold</span></div></div>
+          <button class="btn big merge-btn" data-inv="merge" ${poor ? `disabled title="Needs ${num(m.fee)} banked gold"` : ''}>Merge into ${esc(nx.name)}</button>
+          ${m.slot ? `<span class="dim small">Merges with the one you're wearing, which stays on.</span>` : ''}</div>`;
+      } else if (m) mergeHtml = `<span class="dim small">Find another <b class="txt">${esc(it.name)}</b> to merge it into a <b class="txt">+${m.next}</b>.</span>`;
+    }
+    if (isGear && from === 'slot') {
+      const up = (S.gearUp || {})[selected.slot] || 0, k = S.bag.findIndex(b => b.id === it.id && (b.up || 0) === up);
+      if (k >= 0 && up < I.MAX_UP) mergeHtml = `<button class="btn ghost big" data-cell="${k}">Another copy is in your bag: merge it</button>`;
     }
     const actions = from === 'slot'
       ? `<button class="btn big" data-inv="unequip">Take off</button>${swaps}`
@@ -243,8 +264,9 @@
       <div class="row" style="gap:12px">${ibox(it, 64)}<div class="stack-xs"><span style="font:700 17px var(--font)">${esc(it.name)}</span><span class="small ${isGear ? 'c-' + it.rarity : 'dim'}" style="font-weight:600">${isGear ? `${it.rarity} · ${slotName(it.slot)}` : 'Supply'}</span></div></div>
       <span class="dim small" style="line-height:1.5">${esc(it.note)}</span>
       <div class="kv">${rows}</div>
+      ${mergeHtml}
       ${actions}
-      ${from === 'bag' ? `<button class="btn ghost big" data-inv="sell">Sell${S.bag[selected.i].n > 1 ? ' one' : ''} for ${num(G.sellPrice(it.id))} gold</button>` : ''}
+      ${from === 'bag' ? `<button class="btn ghost big" data-inv="sell">Sell${S.bag[selected.i].n > 1 ? ' one' : ''} for ${num(G.sellPrice(it.id, S.bag[selected.i].up))} gold</button>` : ''}
       <span class="msg err" id="invMsg"></span>
       <span class="note">Selling gives back a third of the shop price. Outfits and dyes can't be sold.</span>`;
   }
@@ -263,11 +285,13 @@
     const it = selected && (selected.i != null ? I.byId[(S.bag[selected.i] || {}).id] : I.byId[S.gear[selected.slot]]);
     switch (a.dataset.inv) {
       case 'equip': { const r = G.equip(selected.i, a.dataset.slot); if (!r.error) { const slot = a.dataset.slot || Object.keys(S.gear).find(k => S.gear[k] === it.id); selected = { slot }; } invResult(r); break; }
+      case 'merge': { const r = G.merge(selected.i); if (!r.error) { selected = r.slot ? { slot: r.slot } : { i: r.i }; toast(`Merged: <b>${esc(I.byId[it.id].name)} +${r.up}</b>.`); } invResult(r); break; }
       case 'swapin': { const r = G.equip(+a.dataset.i, selected.slot); invResult(r); break; }
       case 'unequip': { const r = G.unequip(selected.slot); if (!r.error) selected = { i: S.bag.length - 1 }; invResult(r); break; }
       case 'use': { const r = G.useItem(selected.i); if (r.got) { selected = { i: S.bag.findIndex(b => b.id === r.got && b.fresh) }; toast(`The chest held <b>${I.byId[r.got].name}</b>!`, 3600); } else if (!S.bag[selected.i] || S.bag[selected.i].id !== it.id) selected = null; invResult(r, r.error || r.got ? '' : `Used ${it.name}.`); break; }
       case 'sell': {
-        if (it.kind === 'gear' && (it.rarity === 'Epic' || it.price >= 1500) && !confirm(`Sell ${it.name} for ${num(G.sellPrice(it.id))} gold? You'd pay ${num(it.price)} to buy it back, if it's in the shop.`)) break;
+        const sup = (S.bag[selected.i] || {}).up || 0;
+        if (it.kind === 'gear' && (it.rarity === 'Epic' || it.price >= 1500 || sup) && !confirm(`Sell ${it.name}${sup ? ` +${sup}` : ''} for ${num(G.sellPrice(it.id, sup))} gold? You'd pay ${num(it.price)} to buy it back, if it's in the shop${sup ? ', and merge it again' : ''}.`)) break;
         const r = G.sell(selected.i); if (!S.bag[selected.i] || S.bag[selected.i].id !== it.id) selected = null; invResult(r, r.error ? '' : `Sold for ${num(r.gold)} gold.`); break;
       }
     }
@@ -407,7 +431,7 @@
     el('shopSupplies').innerHTML = I.SUPPLIES.map(it => `<div class="card sup">${ibox({ ...it, rarity: 'Common' }, 48)}
       <div class="stack-xs grow"><span class="nm" style="font-size:13px">${esc(it.name)}</span><span class="ef">${esc(it.effect)}${G.countInBag(it.id) ? ` · have ${G.countInBag(it.id)}` : ''}</span></div>${buyBtn('supply', it.id, it.price)}</div>`).join('');
     el('shopEquipped').innerHTML = I.SLOTS.filter(sl => G.slotOpen(sl.id)).map(sl => {
-      const it = I.byId[S.gear[sl.id]];
+      const it = worn(sl.id);
       return `<div class="eqrow">${ibox(it, 44)}<div class="stack-xs"><span>${sl.name}</span><b class="${it ? '' : 'dim'}">${it ? esc(it.name) : 'Empty'}</b>${it ? `<small>${I.effect(it)}</small>` : ''}</div></div>`;
     }).join('');
   }

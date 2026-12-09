@@ -42,6 +42,7 @@ const S = {
   born: Date.now(),   // when this hero was created; the board ignores hours from heroes older than the last Start over
   // gear and looks (items.js): equipped item ids by slot, the bag ([{ id, n, fresh }]), owned outfits and dyes
   gear: { weapon: null, helm: null, armor: null, boots: null, charm: null, charm2: null },
+  gearUp: {},       // merge level of each worn piece, by slot (bag pieces carry theirs as `up`)
   bag: [], looks: ['wanderer'], outfit: 'wanderer', dyes: ['none'], dye: 'none',
   walls: ['town'], wall: 'town',   // owned profile wallpapers and the one showing
   sage: false,      // Sage's Draught: +25% gold until the end of the current (or next) session
@@ -73,7 +74,7 @@ let gbCache = null;   // summed stats of equipped gear; cleared whenever gear ch
 function gearBonus() {
   if (gbCache) return gbCache;
   const b = { dmg: 0, hp: 0, spd: 0, crit: 0, gold: 0 };
-  for (const id of Object.values(S.gear)) { const it = id && IT.byId[id]; if (it) for (const k in b) b[k] += it[k] || 0; }
+  for (const [slot, id] of Object.entries(S.gear)) { const it = id && IT.upgraded(IT.byId[id], S.gearUp[slot]); if (it) for (const k in b) b[k] += it[k] || 0; }
   return gbCache = b;
 }
 // The worn outfit's perk (items.js): dmgPct and hpPct multiply, the rest add like gear.
@@ -525,8 +526,8 @@ function addToBag(id) {
   if (!bagFree()) return false;
   S.bag.push({ id, n: 1, fresh: true }); return true;
 }
-function takeFromBag(id) {
-  const i = S.bag.findIndex(b => b.id === id); if (i < 0) return false;
+function takeFromBag(id) {   // the least merged copy goes first
+  let i = -1; S.bag.forEach((b, k) => { if (b.id === id && (i < 0 || (b.up || 0) < (S.bag[i].up || 0))) i = k; }); if (i < 0) return false;
   if (--S.bag[i].n <= 0) S.bag.splice(i, 1);
   return true;
 }
@@ -616,10 +617,11 @@ function buy(kind, id) {
   } else return { error: 'Not for sale.' };
   renderHud(); save(); emit(); return {};
 }
-const sellPrice = id => Math.floor((IT.byId[id] ? IT.byId[id].price : 0) * RULES.sellBack);
+// A merged piece is worth the copies that went into it: twice as much per level.
+const sellPrice = (id, up = 0) => Math.floor((IT.byId[id] ? IT.byId[id].price : 0) * RULES.sellBack * Math.pow(2, up | 0));
 function sell(i) {
   const b = S.bag[i]; if (!b) return { error: 'Nothing there.' };
-  const it = IT.byId[b.id], price = sellPrice(b.id);
+  const it = IT.upgraded(IT.byId[b.id], b.up), price = sellPrice(b.id, b.up);
   if (--b.n <= 0) S.bag.splice(i, 1);
   S.gold += price; log(`Sold <b>${it.name}</b> for <span class="g">${fmt(price)} gold</span>.`);
   renderHud(); save(); emit(); return { gold: price };
@@ -632,17 +634,43 @@ function equip(i, slot) {
   if (!slot) slot = it.slot === 'charm' && S.gear.charm && slotOpen('charm2') && !S.gear.charm2 ? 'charm2' : it.slot;
   if (slot !== it.slot && !(it.slot === 'charm' && slot === 'charm2')) return { error: "It doesn't go there." };
   if (!slotOpen(slot)) return { error: 'That slot opens at level 10.' };
-  const hpBefore = maxHp(), old = S.gear[slot];
-  S.gear[slot] = it.id;
-  if (old) S.bag[i] = { id: old, n: 1 }; else S.bag.splice(i, 1);   // the old piece takes its place in the bag
-  log(`Equipped <b>${it.name}</b>${old ? `, swapped out ${IT.byId[old].name}` : ''}.`);
+  const hpBefore = maxHp(), old = S.gear[slot], oldUp = S.gearUp[slot] || 0;
+  S.gear[slot] = it.id; S.gearUp[slot] = b.up || 0;
+  if (old) S.bag[i] = { id: old, n: 1, ...(oldUp ? { up: oldUp } : {}) }; else S.bag.splice(i, 1);   // the old piece takes its place in the bag
+  log(`Equipped <b>${IT.upgraded(it, b.up).name}</b>${old ? `, swapped out ${IT.upgraded(IT.byId[old], oldUp).name}` : ''}.`);
   changed(hpBefore); return {};
 }
 function unequip(slot) {
   const id = S.gear[slot]; if (!id) return { error: 'Nothing equipped there.' };
   if (!bagFree()) return { error: 'Your bag is full.' };
-  const hpBefore = maxHp(); S.gear[slot] = null; S.bag.push({ id, n: 1 });
-  log(`Took off <b>${IT.byId[id].name}</b>.`); changed(hpBefore); return {};
+  const hpBefore = maxHp(), up = S.gearUp[slot] || 0; S.gear[slot] = null; S.gearUp[slot] = 0; S.bag.push({ id, n: 1, ...(up ? { up } : {}) });
+  log(`Took off <b>${IT.upgraded(IT.byId[id], up).name}</b>.`); changed(hpBefore); return {};
+}
+// Merging: the bag piece at i joins another copy at the same level, in the bag or worn, to make one a level higher.
+// A worn copy is the one kept (it stays on). The fee grows with the level.
+const mergeFee = (id, up) => Math.max(25, Math.round((IT.byId[id] ? IT.byId[id].price : 0) * 0.1 * ((up | 0) + 1)));
+function mergeInfo(i) {
+  const b = S.bag[i], it = b && IT.byId[b.id]; if (!it || it.kind !== 'gear') return null;
+  const up = b.up || 0; if (up >= IT.MAX_UP) return { max: true, up };
+  const j = S.bag.findIndex((x, k) => k !== i && x.id === b.id && (x.up || 0) === up);
+  const slot = j < 0 ? Object.keys(S.gear).find(sl => S.gear[sl] === b.id && (S.gearUp[sl] || 0) === up) : null;
+  return { up, next: up + 1, fee: mergeFee(b.id, up), j, slot, can: j >= 0 || !!slot };
+}
+function merge(i) {
+  const m = mergeInfo(i); if (!m) return { error: "That can't be merged." };
+  if (m.max) return { error: `Already +${IT.MAX_UP}, as strong as it gets.` };
+  if (!m.can) return { error: 'You need another copy at the same level.' };
+  if (S.gold < m.fee) return { error: `Needs ${fmt(m.fee)} banked gold.` };
+  const b = S.bag[i], it = IT.byId[b.id];
+  S.gold -= m.fee;
+  if (m.slot) {
+    const hpBefore = maxHp(); S.gearUp[m.slot] = m.next; S.bag.splice(i, 1);
+    log(`Merged two ${it.name}s into <b>${it.name} +${m.next}</b> and kept it on.`); changed(hpBefore);
+    return { up: m.next, slot: m.slot };
+  }
+  b.up = m.next; b.fresh = true; S.bag.splice(m.j, 1);
+  log(`Merged two ${it.name}s into <b>${it.name} +${m.next}</b>.`); renderHud(); save(); emit();
+  return { up: m.next, i: m.j < i ? i - 1 : i };
 }
 // Use a supply from bag slot i.
 function useItem(i) {
@@ -931,6 +959,8 @@ function loadSave() {
     S.stage = Math.max(1, S.stage | 0);
     S.bag = (S.bag || []).filter(b => b && IT.byId[b.id]);   // drop anything a newer catalog removed
     for (const k in S.gear) if (S.gear[k] && !IT.byId[S.gear[k]]) S.gear[k] = null;
+    if (!S.gearUp || typeof S.gearUp !== 'object') S.gearUp = {};
+    for (const k in S.gearUp) if (!S.gear[k]) delete S.gearUp[k];
     if (!S.looks.includes('wanderer')) S.looks.unshift('wanderer');
     if (!S.looks.includes(S.outfit)) S.outfit = 'wanderer';
     if (!S.dyes.includes('none')) S.dyes.unshift('none');
@@ -976,7 +1006,7 @@ window.GAME = {
   startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
   pouch, collectPouch, setPet, petOf, petUnlocked,
-  shopStock, buy, sell, sellPrice, equip, unequip, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,
+  shopStock, buy, sell, sellPrice, equip, unequip, merge, mergeInfo, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,
   bagFree, slotOpen, countInBag, outfitOf, addXp, addToBag, rollDrop, rollLookDrop, log, renderHud, stakeDuel, payDuel, setDuelDays: d => { duelDays = d; },
   get mon() { return mon; }, get down() { return down; }, get awaitingAway() { return awaitingAway; },
 };
