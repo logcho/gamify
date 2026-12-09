@@ -99,13 +99,15 @@ window.ITEMS = (() => {
   ];
 
   // Dyes tint the hero (any outfit). Looks only.
+  // A dye tints the whole hero: sepia(1) first washes every color to one warm tone, so the hue-rotate after it
+  // lands on the dye's color whatever the outfit's colors were (hue-rotate alone just shifts each color around).
   const DYES = [
     { id: 'none', name: 'None', price: 0, filter: '', swatch: 'conic-gradient(#8f8a80 0 50%, #3a3d4c 0)' },
-    { id: 'frost', name: 'Frostwake', price: 1500, filter: 'hue-rotate(180deg) saturate(1.2)', swatch: '#6fb6ff' },
-    { id: 'verdant', name: 'Verdant', price: 1500, filter: 'hue-rotate(80deg) saturate(1.1)', swatch: '#5ec27a' },
-    { id: 'ember', name: 'Ember', price: 1500, filter: 'hue-rotate(-25deg) saturate(1.5)', swatch: '#e5734b' },
+    { id: 'frost', name: 'Frostwake', price: 1500, filter: 'sepia(1) hue-rotate(175deg) saturate(2.2) brightness(.95)', swatch: '#6fb6ff' },
+    { id: 'verdant', name: 'Verdant', price: 1500, filter: 'sepia(1) hue-rotate(70deg) saturate(2.4) brightness(.9)', swatch: '#5ec27a' },
+    { id: 'ember', name: 'Ember', price: 1500, filter: 'sepia(1) hue-rotate(-12deg) saturate(3) brightness(.95)', swatch: '#e5734b' },
     { id: 'shadow', name: 'Shadow', price: 1500, filter: 'grayscale(.7) brightness(.75)', swatch: '#2c2e3a' },
-    { id: 'bloodsand', name: 'Bloodsand', secret: true, arena: 15, how: 'Reach wave 15 in the Arena', price: 0, filter: 'sepia(.6) hue-rotate(-28deg) saturate(2.4) brightness(.9)', swatch: '#b5502f' },
+    { id: 'bloodsand', name: 'Bloodsand', secret: true, arena: 15, how: 'Reach wave 15 in the Arena', price: 0, filter: 'sepia(1) hue-rotate(-48deg) saturate(3.4) brightness(.72)', swatch: '#b5502f' },
     { id: 'moon', name: 'Moonwhite', secret: true, how: 'A secret: start a work session called "moon"', price: 0, filter: 'grayscale(1) contrast(.55) brightness(2.2)', swatch: '#ece9e2' },
   ];
 
