@@ -8,6 +8,9 @@
 //   minutes every 24 hours for players who drop in without working. The clock only runs while you're fighting.
 // - It's hard on purpose: monsters get much tougher each wave and the hero heals only after a boss, so a run
 //   ends early if you're not good yet.
+// A run carries on across breaks: when break time runs out (or the page closes) the run is saved at the wave
+// you were on, and the next start continues it. Falling or ending a run starts over from wave 1.
+// Flying monsters cruise above head height: jump to hit them, or catch them when they dive to attack.
 // Kills pay gold, a little XP and the odd item, carried until the next boss banks them. Falling or quitting
 // loses what you carry; the break running out keeps it. Wave milestones (a badge, a wallpaper, a dye, two
 // more badges) and a best-wave board per group and week. Load after game.js, sprites.js, leaderboard.js, badges.js.
@@ -61,7 +64,7 @@ window.ARENA = (() => {
     mushroom: { dir: 'monsters/mushroom', move: ['run', 8], anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, foot: 100, scale: 3.5, hp: 1, dmg: 1, speed: 150, range: 105 },
     goblin: { dir: 'monsters/goblin', move: ['run', 8], anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, foot: 100, scale: 3.5, hp: 1, dmg: 1, speed: 125, range: 110 },
     skeleton: { dir: 'monsters/skeleton', move: ['walk', 4], anims: { idle: 4, attack: 8, take_hit: 4, death: 4 }, foot: 100, scale: 3.5, hp: 1.6, dmg: 1.2, speed: 85, range: 115 },
-    flying_eye: { dir: 'monsters/flying_eye', move: ['flight', 8], anims: { idle: ['flight', 8], attack: 8, take_hit: 4, death: 4 }, foot: 112, scale: 3.3, hp: 0.7, dmg: 0.9, speed: 115, range: 110, hover: 70 },
+    flying_eye: { dir: 'monsters/flying_eye', move: ['flight', 8], anims: { idle: ['flight', 8], attack: 8, take_hit: 4, death: 4 }, foot: 112, scale: 3.3, hp: 0.7, dmg: 0.9, speed: 115, range: 110, hover: 175, dive: 55 },
     boss: { dir: 'boss', move: ['move', 8], anims: { idle: 8, attack: 8, take_hit: 4, death: 5 }, foot: 104, scale: 3.4, hp: 12, dmg: 2.4, speed: 75, range: 175, boss: true },
   };
   const NAMES = { mushroom: 'Mushroom', goblin: 'Goblin', skeleton: 'Skeleton', flying_eye: 'Flying Eye', boss: 'Evil Wizard' };
@@ -96,7 +99,8 @@ window.ARENA = (() => {
   const RULE = { heroSpeed: 330, jumpV: 760, gravity: 2100, dodgeTime: 0.32, dodgeSpeed: 720, dodgeCd: 0.8, invulnHit: 0.6,
     reach: 140, specialPerHit: 0.06, specialPerKill: 0.1, whirlRange: 270, whirlMult: 3,
     swing: 0.44, minSwing: 0.2,             // seconds per swing at 1.0× attack speed, and the fastest allowed
-    hpGrowth: 0.2, dmgGrowth: 0.12, baseDmg: 10 };   // monsters per wave; the hero heals only after a boss
+    hpGrowth: 0.2, dmgGrowth: 0.15, baseDmg: 15,
+    flyReach: 70 };                         // how close in height the hero must be to hit a flyer   // monsters per wave; the hero heals only after a boss
   // What a kill pays. Gold follows the main game's curve (square root, so prices stay meaningful); XP is small
   // next to working (10 XP a minute), so the arena helps but never replaces it.
   const killGold = (n, boss) => Math.max(1, Math.round((boss ? 10 + 3 * n : Math.ceil(Math.sqrt(n) / 2)) * G.goldMult()));
@@ -113,15 +117,18 @@ window.ARENA = (() => {
     };
   }
 
-  function waveSetup(n) {
+  function waveSetup(n, resumed) {
     const r = run; r.wave = n; r.zone = Math.floor((n - 1) / 5) % G.ZONES.length;
     const boss = n % 5 === 0;
     r.toSpawn = boss ? 2 + Math.floor(n / 5) : 4 + Math.floor(n * 1.4);   // a boss comes with escorts
     r.bossPending = boss; r.spawnT = 0.6;
-    const afterBoss = n > 1 && (n - 1) % 5 === 0;
+    const afterBoss = !resumed && n > 1 && (n - 1) % 5 === 0;
     if (afterBoss) { const h = r.hero; h.hp = h.maxHp; float(h.x, GROUND - 200, 'Healed', '#8fe39a', 26, 1.4); }
-    r.banner = boss ? `Wave ${n} · Boss` : afterBoss ? `Wave ${n} · Healed` : `Wave ${n}`; r.bannerT = 2;
+    r.banner = resumed ? `Back on wave ${n}` : boss ? `Wave ${n} · Boss` : afterBoss ? `Wave ${n} · Healed` : `Wave ${n}`; r.bannerT = 2;
+    checkpoint(); G.save();
   }
+  // The run as it stands, kept in the save so the next break continues it (end() clears it on a fall or quit).
+  function checkpoint() { const r = run, h = r.hero; A().saved = { wave: r.wave, hp: Math.max(0.05, h.hp / h.maxHp), special: h.special, at: Date.now() }; }
   // A boss kill banks everything carried: gold, XP and items go to the hero at once.
   function bank() {
     const r = run, c = r.carry, g = r.got;
@@ -141,8 +148,8 @@ window.ARENA = (() => {
     const hpMul = 1 + RULE.hpGrowth * (n - 1), dmgMul = 1 + RULE.dmgGrowth * (n - 1);
     const maxHp = Math.round(40 * m.hp * hpMul);
     r.mons.push({ kind, m, x: side < 0 ? -60 : W + 60, face: -side, hp: maxHp, maxHp, dmg: Math.round(RULE.baseDmg * m.dmg * dmgMul),
-      speed: m.speed * Math.min(1.35, 1 + 0.012 * n), rest: Math.max(0.5, 1 - 0.015 * n),
-      state: 'move', t: 0, poise: 0, cd: 0.5 + Math.random() * 0.6, vx: 0, flash: 0, alpha: 1, hit: false, bob: Math.random() * 6 });
+      speed: m.speed * Math.min(1.35, 1 + 0.012 * n), rest: Math.max(0.35, 1 - 0.02 * n), atkRate: Math.min(1.6, 1.15 + 0.02 * n), lift: m.hover || 0,
+      state: 'move', t: 0, poise: 0, cd: 0.3 + Math.random() * 0.4, vx: 0, flash: 0, alpha: 1, hit: false, bob: Math.random() * 6 });
     r.toSpawn--;
   }
   const alive = () => run.mons.filter(x => x.state !== 'dead');
@@ -155,8 +162,8 @@ window.ARENA = (() => {
   function hurtMon(mo, dmg, crit, dir, knock = 240) {
     if (mo.state === 'dead') return;
     mo.hp -= dmg; mo.flash = 1; mo.vx = dir * knock * (mo.m.boss ? 0.25 : 1);
-    float(mo.x, GROUND - 150 - (mo.m.hover || 0), crit ? `${dmg}!` : String(dmg), crit ? '#ffe08a' : '#ece7dc', crit ? 28 : 20);
-    burst(mo.x, GROUND - 70 - (mo.m.hover || 0), crit ? '#ffe08a' : '#e5534b', crit ? 14 : 8);
+    float(mo.x, GROUND - 150 - mo.lift, crit ? `${dmg}!` : String(dmg), crit ? '#ffe08a' : '#ece7dc', crit ? 28 : 20);
+    burst(mo.x, GROUND - 70 - mo.lift, crit ? '#ffe08a' : '#e5534b', crit ? 14 : 8);
     const h = run.hero; h.special = Math.min(1, h.special + RULE.specialPerHit);
     run.combo++; run.bestCombo = Math.max(run.bestCombo, run.combo);
     if (mo.hp <= 0) {
@@ -164,12 +171,12 @@ window.ARENA = (() => {
       h.special = Math.min(1, h.special + RULE.specialPerKill);
       const n = run.wave, boss = !!mo.m.boss, c = run.carry, gold = killGold(n, boss);
       c.gold += gold; c.xp += killXp(n, boss);
-      float(mo.x + 34, GROUND - 120 - (mo.m.hover || 0), `+${gold}g`, '#f2c95b', boss ? 24 : 16, 1.1);
+      float(mo.x + 34, GROUND - 120 - mo.lift, `+${gold}g`, '#f2c95b', boss ? 24 : 16, 1.1);
       const drop = G.rollDrop(mo.kind, boss);
-      if (drop) { c.loot.push(drop); float(mo.x, GROUND - 190 - (mo.m.hover || 0), `${I.byId[drop].name}!`, '#b98cff', 22, 1.8); }
+      if (drop) { c.loot.push(drop); float(mo.x, GROUND - 190 - mo.lift, `${I.byId[drop].name}!`, '#b98cff', 22, 1.8); }
       const look = G.rollLookDrop(mo.kind, boss); if (look) run.got.looks.push(look);
       if (boss) { run.bosses++; run.shake = 10; if (bank()) { run.banner = 'Loot banked'; run.bannerT = 1.6; } }
-    } else if ((!mo.m.boss || crit) && mo.poise <= 0) { mo.state = 'hurt'; mo.t = 0; mo.poise = 1.4; }   // flinches, but not on every hit
+    } else if ((!mo.m.boss || crit) && mo.poise <= 0 && mo.state !== 'attack') { mo.state = 'hurt'; mo.t = 0; mo.poise = 2; }   // flinches now and then, never out of a swing it has started
   }
   function hurtHero(dmg, mo) {
     const h = run.hero; if (h.inv > 0 || h.dead || h.whirl > 0) return;
@@ -233,8 +240,8 @@ window.ARENA = (() => {
         if (!a.hit && a.t >= a.dur * 0.45) {
           a.hit = true;
           for (const mo of alive()) {
-            const dx = (mo.x - h.x) * h.face, high = mo.m.hover ? mo.m.hover : 0;
-            if (dx > -30 && dx < RULE.reach + (mo.m.boss ? 40 : 0) && Math.abs(h.y - high) < 110) {
+            const dx = (mo.x - h.x) * h.face, high = mo.m.hover ? Math.abs(h.y - mo.lift) < RULE.flyReach : h.y < 110;
+            if (dx > -30 && dx < RULE.reach + (mo.m.boss ? 40 : 0) && high) {
               const crit = Math.random() < G.crit();
               hurtMon(mo, Math.round(G.power() * (a.anim === 'attack3' ? 1.2 : 1) * (crit ? 2 : 1)), crit, h.face);
             }
@@ -247,23 +254,24 @@ window.ARENA = (() => {
     h.t += dt;
     // waves
     if (r.bannerT > 0) r.bannerT -= dt;
-    if (!r.wave) waveSetup(1);
+    if (!r.wave) waveSetup(r.from ? r.from.wave : 1, !!r.from);
     if (r.toSpawn > 0) { r.spawnT -= dt; if (r.spawnT <= 0 && alive().length < maxAlive(r.wave)) { spawn(); r.spawnT = spawnGap(r.wave); } }
     else if (!alive().length && !h.dead && r.mons.every(mo => mo.alpha <= 0)) { r.gap -= dt; if (r.gap <= 0) { r.gap = 1.5; waveSetup(r.wave + 1); } }
     // monsters
     for (const mo of r.mons) {
       mo.t += dt; mo.flash = Math.max(0, mo.flash - dt * 4); mo.cd -= dt; mo.poise -= dt;
+      if (mo.m.hover) { const to = mo.state === 'attack' ? mo.m.dive : mo.m.hover; mo.lift += (to - mo.lift) * Math.min(1, dt * (mo.state === 'attack' ? 7 : 3)); }
       mo.x += mo.vx * dt; mo.vx *= Math.pow(0.02, dt);
       const m = mo.m, dx = h.x - mo.x, dist = Math.abs(dx);
       if (mo.state === 'dead') { if (mo.t > m.s.n.death / 10 + 0.2) mo.alpha = Math.max(0, mo.alpha - dt * 2.5); continue; }
       if (mo.state === 'hurt') { if (mo.t > 0.3) { mo.state = 'move'; mo.t = 0; } continue; }
       if (mo.state === 'attack') {
-        const dur = m.s.n.attack / 10;
+        const dur = m.s.n.attack / 10 / mo.atkRate;
         if (!mo.hit && mo.t >= dur * 0.7) {
           mo.hit = true;
-          if (Math.abs(h.x - mo.x) < m.range + 35 && (m.hover || h.y < 90) && !h.dead) hurtHero(mo.dmg, mo);
+          if (Math.abs(h.x - mo.x) < m.range + 35 && (m.hover ? Math.abs(h.y - mo.lift) < 100 : h.y < 90) && !h.dead) hurtHero(mo.dmg, mo);
         }
-        if (mo.t >= dur) { mo.state = 'move'; mo.t = 0; mo.cd = (m.boss ? 0.9 : 1) * mo.rest + Math.random() * 0.6; }
+        if (mo.t >= dur) { mo.state = 'move'; mo.t = 0; mo.cd = (m.boss ? 0.75 : 0.6) * mo.rest + Math.random() * 0.35; }
         continue;
       }
       // move toward the hero, or wait at range and attack
@@ -325,9 +333,9 @@ window.ARENA = (() => {
     drawBg();
     for (const mo of r.mons) {
       const m = mo.m, s = m.s, anim = mo.state === 'dead' ? 'death' : mo.state === 'hurt' ? 'take_hit' : mo.state === 'attack' ? 'attack' : mo.state === 'wait' ? 'idle' : 'move';
-      const n = s.n[anim], fps = anim === 'attack' ? 10 : anim === 'death' ? 10 : 9;
+      const n = s.n[anim], fps = anim === 'attack' ? 10 * mo.atkRate : anim === 'death' ? 10 : 9;
       const f = anim === 'death' || anim === 'attack' ? Math.min(n - 1, Math.floor(mo.t * fps)) : Math.floor(mo.t * fps) % n;
-      const lift = m.hover ? m.hover + Math.sin(r.time * 3 + mo.bob) * 6 : 0;
+      const lift = m.hover ? mo.lift + Math.sin(r.time * 3 + mo.bob) * 6 : 0;
       drawSprite(s, anim, f, mo.x, lift, mo.face, { scale: m.scale, foot: m.foot, fw: 150, alpha: mo.alpha, flash: mo.flash });
       if (mo.state !== 'dead' && (mo.hp < mo.maxHp || m.boss)) {
         const bw = m.boss ? 160 : 70, by = GROUND - (m.boss ? 250 : 150) - lift;
@@ -389,14 +397,17 @@ window.ARENA = (() => {
     if (!run) return;
     if (!run.over) { draw(); hud(); raf = requestAnimationFrame(loop); }
   }
-  async function start() {
+  async function start(over) {
     if (G.studying()) return toastMsg("You're working right now. Pause or finish your session first.");
     credit();
     if (A().bank < 10) return toastMsg('No break time left. Every 25 minutes of work earns 5 more, and 5 come free every 24 hours.');
     el('arStart').disabled = true;
     try { await loadAll(); } catch { el('arStart').disabled = false; return toastMsg("Couldn't load the arena. Check your connection and try again."); }
     el('arStart').disabled = false;
+    if (over) delete A().saved;
     run = newRun(); keys = {}; pressed = {};
+    const sv = A().saved;
+    if (sv && sv.wave > 1) { run.from = sv; run.hero.hp = Math.max(1, Math.round(sv.hp * run.hero.maxHp)); run.hero.special = sv.special || 0; }
     el('arenaLobby').hidden = true; el('arenaOver').hidden = true; el('arenaStage').hidden = false; el('arPause').hidden = true;
     const stage = el('arenaStage');
     if (matchMedia('(pointer: coarse)').matches) {   // phones: fill the screen, held sideways
@@ -425,8 +436,9 @@ window.ARENA = (() => {
     r.over = why; cancelAnimationFrame(raf); raf = 0; leaveFull();
     const a = A(), reached = r.wave || 1, oldBest = a.best, wk = week();
     a.runs++;
-    if (why === 'time') bank();   // not your fault: keep what you carry
-    else if (r.carry.gold || r.carry.xp || r.carry.loot.length) r.lost = r.carry;
+    if (why === 'time') { bank(); checkpoint(); }   // not your fault: keep what you carry, and continue next break
+    else delete a.saved;
+    if (why !== 'time' && (r.carry.gold || r.carry.xp || r.carry.loot.length)) r.lost = r.carry;
     a.best = Math.max(a.best, reached);
     if (a.week !== wk) { a.week = wk; a.weekBest = 0; }
     const oldWeek = a.weekBest; a.weekBest = Math.max(a.weekBest, reached);
@@ -470,6 +482,7 @@ window.ARENA = (() => {
     const t = e.target.closest('[data-arena]'); if (!t) return;
     const act = t.dataset.arena;
     if (act === 'start') start();
+    else if (act === 'fresh') start(true);
     else if (act === 'pause') pause(true);
     else if (act === 'resume') pause(false);
     else if (act === 'quit') quit();
@@ -522,6 +535,11 @@ window.ARENA = (() => {
     el('arBest').textContent = a.best ? `Best: wave ${a.best}` : 'No runs yet';
     const busy = G.studying();
     el('arStart').disabled = busy || bank < 10;
+    const sv = a.saved && a.saved.wave > 1 ? a.saved : null;
+    el('arStart').textContent = sv ? `Continue from wave ${sv.wave}` : 'Start a run';
+    el('arFresh').hidden = !sv;
+    el('arSaved').hidden = !sv;
+    if (sv) el('arSaved').textContent = `Your run is waiting on wave ${sv.wave} with ${Math.round(sv.hp * 100)}% health.`;
     el('arStartNote').textContent = busy ? "You're working. Pause or finish your session to play." : bank < 10 ? 'Out of break time. Work 25 minutes to earn 5 more, or come back tomorrow for 5 free.' : 'Uses break time only while you fight';
     el('arLobbyHero').innerHTML = heroSprite(S.outfit, { w: 420, h: 330, size: 4, ground: 34, dye: S.dye });
     const p = G.perk(), o = G.outfitOf(S.outfit);
@@ -560,7 +578,8 @@ window.ARENA = (() => {
       ${fresh.map(m => `<div class="ar-unlock"><span>🏅</span><div class="stack-xs"><b>Unlocked: ${m.text.replace(/^[^:]+: /, '')}</b><small class="dim">For reaching wave ${m.wave}.</small></div></div>`).join('')}
       ${next ? `<div class="stack-xs"><div class="row small"><span class="dim">Next: <b class="txt">${m2(next)}</b></span><span class="sp"></span><span class="dim">${next.wave - a.best} waves to go</span></div><div class="bar xp"><i style="width:${Math.min(100, 100 * a.best / next.wave)}%"></i></div></div>` : ''}
       <p class="ar-tip">${tip}</p>
-      <div class="row"><button class="btn go grow" data-arena="start" ${A().bank < 10 ? 'disabled' : ''}>Run again · ${mmss(A().bank)} left</button><button class="btn grow" data-arena="lobby">Back to the lobby</button></div>
+      ${why === 'time' ? `<p class="small center-t gold-t">Your run is saved on wave ${reached}. Earn more break time and pick up right where you stopped.</p>` : ''}
+      <div class="row"><button class="btn go grow" data-arena="start" ${A().bank < 10 ? 'disabled' : ''}>${why === 'time' ? (A().bank < 10 ? 'Continue after more work' : `Continue · ${mmss(A().bank)} left`) : `Run again · ${mmss(A().bank)} left`}</button><button class="btn grow" data-arena="lobby">Back to the lobby</button></div>
       <p class="note center-t">Bosses bank what you carry. Falling or ending the run early loses it; running out of break time keeps it.</p>`;
   }
   const m2 = m => { const [kind, name] = m.text.split(': '); return `the ${name} ${kind.toLowerCase()}`; };

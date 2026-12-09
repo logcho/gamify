@@ -128,8 +128,9 @@
           <div class="ar-intro">
             <span class="kicker gold-t">For your breaks</span>
             <h1>The Arena</h1>
-            <p>Take the hero you built into a fight you control. Waves of monsters keep coming, each tougher than the last, and you only heal after beating a boss. How far you get depends on your level, stats and gear, so the hours you work are what make you good here.</p>
-            <div class="row wrap"><button class="btn go lg" id="arStart" data-arena="start">Start a run</button><span class="dim small" id="arStartNote"></span></div>
+            <p>Take the hero you built into a fight you control. Waves of monsters keep coming, each tougher than the last, and you only heal after beating a boss. When your break ends, the run waits for you. How far you get depends on your level, stats and gear, so the hours you work are what make you good here.</p>
+            <div class="row wrap"><button class="btn go lg" id="arStart" data-arena="start">Start a run</button><button class="btn" id="arFresh" data-arena="fresh" hidden>Start over</button><span class="dim small" id="arStartNote"></span></div>
+            <span class="small gold-t" id="arSaved" hidden></span>
             <span class="small gold-t" id="arBest"></span>
           </div>
         </section>
