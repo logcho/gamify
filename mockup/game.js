@@ -53,6 +53,7 @@ const S = {
   pets: [], pet: null,   // owned pet ids and the companion (items.js PETS)
   pouchFrom: 0,     // when the companion's pouch started filling (pouch() below)
   arena: null,      // break play (arena.js): banked break time, best waves
+  prestige: 0,      // times the hero went back to level 1 for a lasting bonus (prestige() below)
 };
 let duelDays = [];  // days with a duel running (set by duels.js): past time can't be logged on them
 const RULES = {
@@ -62,12 +63,14 @@ const RULES = {
   bossTime: 30, awayAskSec: 2 * 3600, dayCapSec: 12 * 3600, respecPerLevel: 30,
   dropChance: 0.004, bossDropChance: 0.2, lookDropChance: 0.0015, bossLookDropChance: 0.04, sellBack: 1 / 3, shopSize: 8,
   pouchHours: 24,     // a companion's pouch holds this many hours of gold, then stops filling until collected
+  killXp: 1, bossXp: 15, bossXpPerZone: 5,   // XP for each kill on top of the 10 a minute, more for bosses in later zones
   wildPetHours: 12,   // on average, hours of work in a zone before its wild pet turns up
+  prestigeLevel: 25, prestigeXp: 0.1, prestigeGold: 0.05, prestigeMax: 10,   // prestige: from level 25, back to 1 for +10% XP and +5% gold each time
 };
-// XP to go from level l to l+1. The first levels come almost at once and each one after takes a bit longer:
-// at 10 XP a minute, level 2 takes 1 minute, level 5 about 15 minutes in total, level 11 about 4.6 hours,
-// level 21 about 43 hours, level 31 about 160 hours.
-const xpNeed = l => Math.round((10 + 7 * Math.pow(l - 1, 2.15)) / 10) * 10;
+// XP to go from level l to l+1. The first levels come almost at once and each one after takes a bit longer.
+// Work gives 10 XP a minute, and every kill adds its own (killXp): with both, level 11 takes about 1.5 hours,
+// level 21 about 11 hours and level 25 (prestige) about 20.
+const xpNeed = l => Math.round((10 + 6 * Math.pow(l - 1, 1.9)) / 10) * 10;
 const st = id => S.stats[id];
 const IT = window.ITEMS;
 let gbCache = null;   // summed stats of equipped gear; cleared whenever gear changes
@@ -82,7 +85,8 @@ const perk = () => ((IT.OUTFITS.find(o => o.id === S.outfit) || {}).perk) || {};
 const power = () => Math.round((8 + S.level * 2 + st('str') * 3 + gearBonus().dmg) * (1 + (perk().dmgPct || 0)));
 const atkSpeed = () => 1 + st('agi') * 0.08 + gearBonus().spd + (perk().spd || 0);
 const crit = () => Math.min(0.6, 0.05 + st('luk') * 0.02 + gearBonus().crit + (perk().crit || 0));
-const goldMult = () => 1 + st('luk') * 0.05 + gearBonus().gold + (perk().gold || 0) + (S.sage ? 0.25 : 0);
+const goldMult = () => 1 + st('luk') * 0.05 + gearBonus().gold + (perk().gold || 0) + (S.sage ? 0.25 : 0) + (S.prestige | 0) * RULES.prestigeGold;
+const xpMult = () => 1 + (S.prestige | 0) * RULES.prestigeXp;
 const maxHp = () => Math.round((100 + (S.level - 1) * 15 + st('vit') * 20 + gearBonus().hp) * (1 + (perk().hpPct || 0)));
 const waveOf = st => (st - 1) % 10 + 1, zoneOf = st => Math.floor((st - 1) / 10);
 const waveNow = () => waveOf(S.stage), zoneNow = () => zoneOf(S.stage), scene = () => ZONES[zoneNow() % ZONES.length];
@@ -144,7 +148,8 @@ function bankLoot() {
 
 // --- progression shared by the live battle and the away-time simulation ---
 function onKill(boss, kind = monKind(boss)) {
-  const gold = monGold(boss); let banked = 0, zoneCleared = false, kept = [];
+  const gold = monGold(boss), xp = Math.round((boss ? RULES.bossXp + RULES.bossXpPerZone * zoneOf(S.stage) : RULES.killXp) * xpMult());
+  let banked = 0, zoneCleared = false, kept = [];
   const drop = rollDrop(kind, boss); if (drop) S.loot.push(drop);
   rollLookDrop(kind, boss);
   if (boss) {   // the boss is a checkpoint: everything picked up since the last one is banked
@@ -160,7 +165,7 @@ function onKill(boss, kind = monKind(boss)) {
       if (!(S.farm && S.stage + 1 >= S.farm)) { S.stage++; S.best = Math.max(S.best, S.stage); }
     }
   }
-  return { gold, banked, zoneCleared, drop, kept };
+  return { gold, xp, banked, zoneCleared, drop, kept };
 }
 // A Scroll of Second Wind in the bag stops a defeat: it's used up and the hero stays up at full health.
 function useSecondWind() {
@@ -182,7 +187,7 @@ function creditStudy(sec, { date, live = false } = {}) {
   S.totalSec += sec; const d = date || dayKey(); S.days[d] = (S.days[d] || 0) + sec;
   if (S.session && !date) S.session.sec += sec;
   if (!date) rollWildPet(sec);   // only time with the timer running, not time logged afterwards
-  return addXp(sec * RULES.xpPerMin / 60, live);
+  return addXp(sec * RULES.xpPerMin / 60 * xpMult(), live);
 }
 function addXp(x, live) {
   const oldMax = maxHp(); let levels = 0;
@@ -214,14 +219,14 @@ function simulate(sec) {
     if (boss && ttk > RULES.bossTime) { if (RULES.bossTime > t) break; t -= RULES.bossTime; applyRetreat(); r.retreats++; continue; }
     if (ttk > t) break;
     t -= ttk; S.hp = Math.max(1, S.hp - Math.round(mdps * Math.max(0, ttk - 1.2)));
-    const k = onKill(boss); r.kills++; r.gold += k.gold; if (k.zoneCleared) r.zones++; if (k.drop) (r.drops = r.drops || []).push(k.drop);
+    const k = onKill(boss); r.kills++; r.gold += k.gold; r.xp = (r.xp || 0) + k.xp; r.levels = (r.levels || 0) + (addXp(k.xp, false) || 0); if (k.zoneCleared) r.zones++; if (k.drop) (r.drops = r.drops || []).push(k.drop);
   }
   return r;
 }
 const fmtDur = sec => { const m = Math.round(sec / 60), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : `${m}m`; };
 function describeAway(sec, levels, r, banked) {
-  return [`Worked <b>${fmtDur(sec)}</b>`, `<span class="xp">+${fmt(Math.round(sec * RULES.xpPerMin / 60))} XP</span>`,
-    levels ? `<b>reached level ${S.level}</b>` : '', `defeated ${fmt(r.kills)} monster${r.kills === 1 ? '' : 's'}`,
+  return [`Worked <b>${fmtDur(sec)}</b>`, `<span class="xp">+${fmt(Math.round(sec * RULES.xpPerMin / 60 * xpMult() + (r.xp || 0)))} XP</span>`,
+    (levels = (levels || 0) + (r.levels || 0)) ? `<b>reached level ${S.level}</b>` : '', `defeated ${fmt(r.kills)} monster${r.kills === 1 ? '' : 's'}`,
     r.gold ? `<span class="g">+${fmt(r.gold)} gold</span>` : '', r.zones ? `cleared ${r.zones} zone${r.zones > 1 ? 's' : ''}` : '',
     r.deaths ? `fell ${r.deaths} time${r.deaths > 1 ? 's' : ''}${r.lost ? ` (lost ${fmt(r.lost)} unbanked gold)` : ''}` : '',
     r.saved ? `a Scroll of Second Wind saved you${r.saved > 1 ? ` ${r.saved} times` : ''}` : '',
@@ -325,7 +330,7 @@ function hit(dmg, isCrit, big) {
 }
 function kill() {
   mon.dead = true;
-  const m = mon, hpBefore = S.hp, k = onKill(m.boss);
+  const m = mon, hpBefore = S.hp, k = onKill(m.boss); addXp(k.xp, true);
   if (m.boss) { float(m.x, GROUND - 312, `Banked ${fmt(k.banked)} gold`, '#e8c26a', 24, 1.8, -35); log(`<b>Defeated the ${m.name}!</b> Banked <span class="g">${fmt(k.banked)} gold</span> ${k.zoneCleared ? ' · zone cleared' : ''}`); }
   else float(m.x, GROUND - 312, `+${k.gold} gold`, '#e8c26a', 22, 1.4, -40);
   if (xpSinceFloat >= 1) { const x = Math.floor(xpSinceFloat); xpSinceFloat -= x; float(hero.x, GROUND - 336, `+${x} XP`, '#7fd0ff', 20, 1.4, -40); }
@@ -435,7 +440,7 @@ function stopStudy(endAt = Date.now()) {
   if (studying() && endAt > S.simUntil) syncLive();
   const s = S.session, banked = S.unbanked;
   S.gold += banked; S.unbanked = 0; bankLoot();
-  const detail = { sec: s.sec, label: s.label, xp: Math.round(s.sec * RULES.xpPerMin / 60), banked: (s.banked || 0) + banked,
+  const detail = { sec: s.sec, label: s.label, xp: Math.round(s.sec * RULES.xpPerMin / 60 * xpMult()), banked: (s.banked || 0) + banked,
     levelFrom: s.lvl0 ?? S.level, levelTo: S.level, points: S.points, stageFrom: s.stage0 ?? S.stage, stageTo: S.stage,
     bestFrom: s.best0 ?? S.best, best: S.best, bosses: s.bosses || 0, drops: s.drops || [], sold: s.sold || [], falls: s.falls || 0, saved: s.saved || 0,
     sage: S.sage, today: S.days[dayKey()] || 0, week: weekSec(), saved_: s.sec >= 60 };
@@ -503,6 +508,22 @@ function spendPoint(id) {
   clearFarm(); renderStats(); renderHud(); save(); emit();
 }
 const respecCost = () => S.level * RULES.respecPerLevel;
+// Prestige: from level 25, start again at level 1 with no stat points spent and back in the first zone,
+// for a lasting +10% XP and +5% gold each time (up to 10 times). Gear, outfits, pets, gold, hours and badges stay.
+function prestige() {
+  if (S.level < RULES.prestigeLevel) return { error: `Prestige opens at level ${RULES.prestigeLevel}.` };
+  if ((S.prestige | 0) >= RULES.prestigeMax) return { error: `You've reached the highest prestige (${RULES.prestigeMax}).` };
+  if (studying()) return { error: 'Finish your work session first.' };
+  const from = S.level;
+  S.prestige = (S.prestige | 0) + 1;
+  S.level = 1; S.xp = 0; S.points = 0; for (const k in S.stats) S.stats[k] = 0;
+  S.stage = 1; S.kill = 0; S.farm = 0;
+  gbCache = null; S.hp = maxHp();
+  log(`<b>Prestige ${S.prestige}!</b> Back to level 1 from level ${from}, now with <span class="xp">+${Math.round(S.prestige * RULES.prestigeXp * 100)}% XP</span> and <span class="g">+${Math.round(S.prestige * RULES.prestigeGold * 100)}% gold</span> for good.`);
+  renderStats(); renderHud(); renderWaves(); enterZone(); save(); emit();
+  document.dispatchEvent(new CustomEvent('game:level', { detail: { level: S.level, points: S.points } }));
+  return { prestige: S.prestige };
+}
 function respec() {
   const spent = Object.values(S.stats).reduce((a, b) => a + b, 0);
   if (!spent) return { error: 'No points spent yet.' };
@@ -1004,7 +1025,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 
 window.GAME = {
   S, RULES, STATS, perk, TOPICS, ZONES, SOLVE_XP, maxHp, power, atkSpeed, crit, goldMult, gearBonus, xpNeed, weekSec, dayKey, mondayKey, fmtDur, fmt, studying,
-  startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave,
+  startStudy, pauseStudy, stopStudy, answerAway, logPast, spendPoint, respec, respecCost, solve, save, resetProgress, adoptSave, prestige, xpMult,
   zoneTitle: st => ZONES[zoneOf(st) % ZONES.length].title, zoneOf, waveOf, stageName,
   pouch, collectPouch, setPet, petOf, petUnlocked,
   shopStock, buy, sell, sellPrice, equip, unequip, merge, mergeInfo, useItem, setOutfit, setDye, setWall, lookUnlocked, earnProgress, bestStreak, markWeekWon, clearFresh,

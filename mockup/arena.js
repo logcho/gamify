@@ -105,7 +105,7 @@ window.ARENA = (() => {
   // What a kill pays. Gold follows the main game's curve (square root, so prices stay meaningful); XP is small
   // next to working (10 XP a minute), so the arena helps but never replaces it.
   const killGold = (n, boss) => Math.max(1, Math.round((boss ? 10 + 3 * n : Math.ceil(Math.sqrt(n) / 2)) * G.goldMult()));
-  const killXp = (n, boss) => boss ? 3 * n : 1 + Math.floor(n / 10);
+  const killXp = (n, boss) => Math.round((boss ? 5 * n : 2 + Math.floor(n / 5)) * G.xpMult());
   const swingTime = () => Math.max(RULE.minSwing, RULE.swing / Math.max(0.6, G.atkSpeed()));
 
   function newRun() {

@@ -123,8 +123,21 @@
     const need = G.xpNeed(S.level), left = need - S.xp, b = G.gearBonus();
     el('heroBig').innerHTML = heroSprite(S.outfit, { w: 480, h: 440, size: 4, ground: 120, dye: S.dye });
     el('heroBigName').textContent = heroName(); el('heroBigLvl').textContent = S.level;
+    el('heroBigPrestige').textContent = S.prestige ? ` · Prestige ${S.prestige}` : '';
+    { const R = G.RULES, p = S.prestige | 0, maxed = p >= R.prestigeMax, ready = S.level >= R.prestigeLevel;
+      el('prestigeRank').textContent = p ? `${p} of ${R.prestigeMax}` : '';
+      el('prestigeBonus').innerHTML = p ? `Now <b class="good">+${Math.round(p * R.prestigeXp * 100)}% XP · +${Math.round(p * R.prestigeGold * 100)}% gold</b>` : '';
+      el('prestigeText').innerHTML = maxed ? 'You have reached the highest prestige. Your bonus is yours for good.'
+        : `At level ${R.prestigeLevel}, start again from level 1 in the first zone, earning your stat points again as you level, and earn <b class="good">+${Math.round(R.prestigeXp * 100)}% XP</b> and <b class="good">+${Math.round(R.prestigeGold * 100)}% gold</b> for good. Each prestige adds more, up to ${R.prestigeMax}.`;
+      el('prestigeBarWrap').hidden = maxed || ready;
+      el('prestigeBar').style.width = Math.min(100, 100 * (S.level - 1) / (R.prestigeLevel - 1)) + '%';
+      el('prestigeBtn').hidden = maxed;
+      el('prestigeBtn').disabled = !ready;
+      el('prestigeBtn').className = ready ? 'btn go' : 'btn';
+      el('prestigeBtn').textContent = ready ? `Prestige ${p + 1}` : `Opens at level ${R.prestigeLevel} · you're ${S.level}`;
+    }
     el('heroXpText').textContent = `XP ${num(S.xp)} / ${num(need)}`;
-    el('heroXpEta').textContent = `About ${G.fmtDur(left / G.RULES.xpPerMin * 60)} of work to level ${S.level + 1}`;
+    el('heroXpEta').textContent = `About ${G.fmtDur(left / (G.RULES.xpPerMin * G.xpMult() * 2) * 60)} of work to level ${S.level + 1}`;   // kills add about as much XP as the time itself
     el('heroXpBar').style.width = (100 * S.xp / need) + '%';
     const base = G.power() - b.dmg;
     const cells = [
@@ -156,6 +169,12 @@
     const b = e.target.closest('[data-hstat]'); if (b) { G.spendPoint(b.dataset.hstat); return; }
     const g = e.target.closest('[data-goslot]'); if (g) { selected = { slot: g.dataset.goslot }; location.hash = '#inventory'; }
   });
+  el('prestigeBtn').onclick = () => {
+    const R = G.RULES, n = (S.prestige | 0) + 1;
+    if (!confirm(`Prestige ${n}: go back to level 1 and the first zone. Your stat points reset, and you earn them again as you level.\n\nYou keep gear, outfits, pets, gold, hours and badges, and get +${Math.round(n * R.prestigeXp * 100)}% XP and +${Math.round(n * R.prestigeGold * 100)}% gold for good.`)) return;
+    const r = G.prestige(); el('prestigeMsg').textContent = r.error || '';
+    if (!r.error) toast(`<b>Prestige ${r.prestige}!</b> Back to level 1, stronger for good.`, 4000);
+  };
   el('respecBtn').onclick = () => {
     if (!confirm(`Reset all stat points for ${num(G.respecCost())} gold?`)) return;
     const r = G.respec(); el('respecMsg').textContent = r.error || '';

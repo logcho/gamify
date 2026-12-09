@@ -206,7 +206,7 @@
         <div class="yard scene-yard" id="heroYard">
           <div class="shade"></div><div class="yard-hero" id="heroBig"></div>
           <div class="yard-info">
-            <div class="row" style="align-items:baseline;gap:12px"><span class="yard-name" id="heroBigName">Adventurer</span><span class="yard-lvl">Level <span id="heroBigLvl">1</span></span></div>
+            <div class="row" style="align-items:baseline;gap:12px"><span class="yard-name" id="heroBigName">Adventurer</span><span class="yard-lvl">Level <span id="heroBigLvl">1</span><span id="heroBigPrestige"></span></span></div>
             <div class="row small" style="justify-content:space-between;color:#c9c2b4"><span id="heroXpText"></span><span id="heroXpEta"></span></div>
             <div class="thin xp"><i id="heroXpBar"></i></div>
           </div>
@@ -219,6 +219,13 @@
           <div class="stack" id="heroStats"></div>
           <div class="row divider"><span class="dim small" id="respecText"></span><span class="sp"></span><button class="btn" id="respecBtn">Reset points</button></div>
           <span class="msg err" id="respecMsg"></span>
+        </div>
+        <div class="panel prestige-panel" id="prestigePanel">
+          <div class="row"><h2 class="h2l">Prestige</h2><span class="pts" id="prestigeRank"></span><span class="sp"></span><span class="dim small" id="prestigeBonus"></span></div>
+          <p class="dim small" id="prestigeText" style="margin:0"></p>
+          <div class="thin xp" id="prestigeBarWrap"><i id="prestigeBar"></i></div>
+          <div class="row"><span class="dim small" id="prestigeKeep">Keeps your gear, outfits, pets, gold, hours and badges.</span><span class="sp"></span><button class="btn" id="prestigeBtn">Prestige</button></div>
+          <span class="msg err" id="prestigeMsg"></span>
         </div>
         <div class="panel">
           <div class="row"><h2 class="h2l">Gear</h2><span class="sp"></span><a href="#inventory" class="small">Open inventory</a><a href="#shop" class="small">Visit the shop</a></div>
