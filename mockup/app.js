@@ -163,7 +163,7 @@
         <span class="nm">${it ? esc(it.name) : open ? 'Empty' : `Opens at level ${sl.lv}`}</span><span class="ef">${it ? I.effect(it) : ''}</span></button>`;
     }).join('');
     const gearInBag = S.bag.filter(x => I.byId[x.id].kind === 'gear').length, sup = S.bag.filter(x => I.byId[x.id].kind === 'supply').reduce((a, x) => a + x.n, 0);
-    el('heroBagNote').innerHTML = S.bag.length ? `In your bag: <b class="txt">${gearInBag}</b> piece${gearInBag === 1 ? '' : 's'} of gear, <b class="txt">${sup}</b> suppl${sup === 1 ? 'y' : 'ies'}.` : 'Your bag is empty. Gear comes from the shop, bosses and Sealed Chests.';
+    el('heroBagNote').innerHTML = S.bag.length ? `In your bag: <b class="txt">${gearInBag}</b> piece${gearInBag === 1 ? '' : 's'} of gear${sup ? `, <b class="txt">${sup}</b> older suppl${sup === 1 ? 'y' : 'ies'}` : ''}.` : 'Your bag is empty. Gear comes from the shop, mystery packs and bosses.';
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-hstat]'); if (b) { G.spendPoint(b.dataset.hstat); return; }
