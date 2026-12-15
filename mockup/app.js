@@ -18,7 +18,7 @@
   const bagIt = b => b && I.upgraded(I.byId[b.id], b.up);
   const toast = (html, ms = 2600) => { const t = el('toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); };
   const STAT_NOW = { str: v => v ? `+${v * 3} damage` : 'Nothing yet', vit: v => v ? `+${v * 20} HP` : 'Nothing yet', agi: v => v ? `+${v * 8}% speed` : 'Nothing yet', luk: v => v ? `+${v * 2}% crit, +${v * 5}% gold` : 'Nothing yet' };
-  const STAT_EFFECT = { str: '+3 damage per point', vit: '+20 max HP per point', agi: '+8% attack speed per point', luk: '+2% crit and +5% gold per point' };
+  const STAT_EFFECT = { str: '+3 damage per point', vit: '+20 max HP per point', agi: '+8% attack speed per point; in the Arena also dodge chance and run speed', luk: '+2% crit and +5% gold per point' };
 
   // ---------- routing ----------
   const VIEWS = ['study', 'arena', 'hero', 'inventory', 'pets', 'shop', 'board', 'groups', 'history', 'duels', 'profile'];

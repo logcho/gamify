@@ -9,7 +9,7 @@ const OPTS = Object.assign({ canvasLabels: true, textScale: 1 }, window.GAME_OPT
 const STATS = [
   { id: 'str', name: 'Strength', icon: 'crossed-swords', effect: '+3 damage' },
   { id: 'vit', name: 'Vitality', icon: 'dragon-head',    effect: '+20 max HP' },
-  { id: 'agi', name: 'Agility',  icon: 'hourglass',      effect: '+8% attack speed' },
+  { id: 'agi', name: 'Agility',  icon: 'hourglass',      effect: '+8% attack speed, nimbler in the Arena' },
   { id: 'luk', name: 'Luck',     icon: 'gems',           effect: '+2% crit, +5% gold' },
 ];
 // topic labels for the coding page

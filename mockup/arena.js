@@ -101,12 +101,21 @@ window.ARENA = (() => {
     swing: 0.44, minSwing: 0.2,             // seconds per swing at 1.0× attack speed, and the fastest allowed
     hpGrowth: 0.2, dmgGrowth: 0.15, baseDmg: 15,
     flyReach: 85,                           // how close in height the hero must be to hit a flyer
-    contact: 55, contactDmg: 0.45, contactPush: 260 };   // touching a monster hurts: distance, share of its hit, knockback
+    contact: 55, contactDmg: 0.45, contactPush: 260,   // touching a monster hurts: distance, share of its hit, knockback
+    evadePer: 0.015, evadeMax: 0.3,         // Agility: chance to sidestep a hit, per point and at most
+    dodgeCdPer: 0.02, dodgeCdMin: 0.45,     // Agility: dodge roll cooldown 2% shorter a point, never under 0.45 s
+    movePer: 0.015, moveMax: 0.3 };         // Agility: run speed per point and at most
   // What a kill pays. Gold follows the main game's curve (square root, so prices stay meaningful); XP is small
   // next to working (10 XP a minute), so the arena helps but never replaces it.
   const killGold = (n, boss) => Math.max(1, Math.round((boss ? 10 + 3 * n : Math.ceil(Math.sqrt(n) / 2)) * G.goldMult()));
   const killXp = (n, boss) => Math.round((boss ? 5 * n : 2 + Math.floor(n / 5)) * G.xpMult());
   const swingTime = () => Math.max(RULE.minSwing, RULE.swing / Math.max(0.6, G.atkSpeed()));
+  // Agility points (not gear) also make the hero nimble here: a chance to sidestep a hit, a quicker dodge roll
+  // and faster feet. Each is capped so a full-Agility build still has to play carefully.
+  const agi = () => (S.stats && S.stats.agi) || 0;
+  const evadeChance = () => Math.min(RULE.evadeMax, agi() * RULE.evadePer);
+  const dodgeCd = () => Math.max(RULE.dodgeCdMin, RULE.dodgeCd * (1 - agi() * RULE.dodgeCdPer));
+  const moveSpeed = () => RULE.heroSpeed * (1 + Math.min(RULE.moveMax, agi() * RULE.movePer));
 
   function newRun() {
     const hp = G.maxHp();
@@ -181,6 +190,9 @@ window.ARENA = (() => {
   }
   function hurtHero(dmg, mo) {
     const h = run.hero; if (h.inv > 0 || h.dead || h.whirl > 0) return false;
+    if (Math.random() < evadeChance()) {   // sidestepped: no damage, a short grace so the same swing can't land again
+      h.inv = 0.3; float(h.x, GROUND - 170 - h.y, 'Dodged', '#9fd8ff', 18, 0.8); return false;
+    }
     h.hp -= dmg; h.inv = RULE.invulnHit; h.hurt = 0.3; h.atk = null; run.combo = 0; run.shake = 6;
     float(h.x, GROUND - 170 - h.y, `−${dmg}`, '#ff9b94', 20);
     if (!run.worstHit || dmg > run.worstHit.dmg) run.worstHit = { dmg, kind: mo.kind, wave: run.wave };
@@ -223,7 +235,7 @@ window.ARENA = (() => {
   function heroDodge() {
     const h = run.hero; if (h.dodgeCd > 0 || h.dead || h.whirl > 0) return;
     const dir = keys.left ? -1 : keys.right ? 1 : h.face;
-    h.face = dir; h.dodge = RULE.dodgeTime; h.dodgeCd = RULE.dodgeCd; h.inv = Math.max(h.inv, RULE.dodgeTime + 0.08); h.atk = null;
+    h.face = dir; h.dodge = RULE.dodgeTime; h.dodgeCd = dodgeCd(); h.inv = Math.max(h.inv, RULE.dodgeTime + 0.08); h.atk = null;
   }
   function heroJump() { const h = run.hero; if (h.y > 0 || h.dead || h.dodge > 0) return; h.vy = RULE.jumpV; }
 
@@ -245,8 +257,8 @@ window.ARENA = (() => {
     else {
       let vx = 0;
       if (h.dodge > 0) { h.dodge -= dt; vx = h.face * RULE.dodgeSpeed; }
-      else if (!h.atk && h.hurt <= 0) { if (keys.left) vx -= RULE.heroSpeed; if (keys.right) vx += RULE.heroSpeed; if (vx) h.face = Math.sign(vx); }
-      else if (h.atk && (keys.left || keys.right)) vx = (keys.left ? -1 : 1) * RULE.heroSpeed * 0.25;   // a little drift while swinging
+      else if (!h.atk && h.hurt <= 0) { if (keys.left) vx -= moveSpeed(); if (keys.right) vx += moveSpeed(); if (vx) h.face = Math.sign(vx); }
+      else if (h.atk && (keys.left || keys.right)) vx = (keys.left ? -1 : 1) * moveSpeed() * 0.25;   // a little drift while swinging
       if (h.knock) { vx += h.knock; h.knock *= Math.pow(0.004, dt); if (Math.abs(h.knock) < 10) h.knock = 0; }
       h.x = Math.max(50, Math.min(W - 50, h.x + vx * dt));
       if (h.y > 0 || h.vy > 0) { h.vy -= RULE.gravity * dt; h.y = Math.max(0, h.y + h.vy * dt); if (h.y === 0) h.vy = 0; }
@@ -397,7 +409,7 @@ window.ARENA = (() => {
     el('arClock').textContent = mmss(A().bank);
     el('arClock').classList.toggle('low', A().bank < 60);
     el('arCombo').textContent = r.combo > 1 ? `×${r.combo}` : '—';
-    el('arDodgeBtn').style.setProperty('--cd', (100 * h.dodgeCd / RULE.dodgeCd) + '%');
+    el('arDodgeBtn').style.setProperty('--cd', (100 * h.dodgeCd / dodgeCd()) + '%');
     const c = r.carry;
     el('arPouch').textContent = c.gold || c.xp || c.loot.length ? `${c.gold}g · ${c.xp} XP${c.loot.length ? ` · ${c.loot.length} item${c.loot.length > 1 ? 's' : ''}` : ''}` : '—';
   }
@@ -565,6 +577,7 @@ window.ARENA = (() => {
         <div><small>Attack speed</small><b>${G.atkSpeed().toFixed(2)}×</b></div><div><small>Crit</small><b>${Math.round(G.crit() * 100)}%</b></div>
       </div>
       <div class="ar-line"><span class="dim">Swings</span><span><b>${(1 / swingTime()).toFixed(1)} a second</b> (${swingTime().toFixed(2)} s each). Agility and fast gear make them quicker, so more hits land and Whirlwind charges sooner.</span></div>
+      <div class="ar-line"><span class="dim">Agility</span><span>${agi() ? `<b>${Math.round(evadeChance() * 100)}%</b> chance to sidestep a hit · dodge roll every <b>${dodgeCd().toFixed(2)} s</b> · <b>+${Math.round(Math.min(RULE.moveMax, agi() * RULE.movePer) * 100)}%</b> run speed` : 'Each point adds a 1.5% chance to sidestep a hit, a quicker dodge roll and 1.5% run speed.'}</span></div>
       <div class="ar-line"><span class="dim">Outfit</span><span>${esc(o.name)}${I.perkHtml(o) ? ` · ${I.perkHtml(o)}` : ''}</span></div>
       <div class="ar-line"><span class="dim">Special</span><span><b>Whirlwind</b> hits everything near you. It charges as you land hits.</span></div>
       <p class="note">Straight from your hero. Levels, stat points and gear come from work, plus a little XP and loot from here.</p>`;
